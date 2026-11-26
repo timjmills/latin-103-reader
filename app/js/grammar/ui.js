@@ -6128,7 +6128,9 @@ export function createUI(ctx) {
           row = CASE_NAME[k.case] ?? r.label;
         }
         if (!groups.has(gid)) groups.set(gid, { title, rows: [] });
-        groups.get(gid).rows.push({ label: row, item: { key: `${e.h}|grid|${si}|${ci}|${r.label}`, cue: `${row} · ${title}`, en: '', answers, stem: cl.stem || null, ending: cl.ending || null, group: gid, col: title, entry: e, form: k } });
+        let en = '';
+        try { en = String(dict.cellMeaning?.(e, k) ?? '').split(' / ')[0]; } catch { en = ''; }   // the first meaning: it fits the box
+        groups.get(gid).rows.push({ label: row, item: { key: `${e.h}|grid|${si}|${ci}|${r.label}`, cue: `${row} · ${title}`, en, answers, stem: cl.stem || null, ending: cl.ending || null, group: gid, col: title, entry: e, form: k } });
       })));
       return [...groups.values()];
     };
@@ -6157,7 +6159,8 @@ export function createUI(ctx) {
       const boxes = [];
       const grid = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
         h('tbody', {}, g.rows.map(({ label, item }) => {
-          const inp = h('input', { type: 'text', class: 'g-input g-syn__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': `${label}, ${g.title}` });
+          // The English in the box as a hint (2026-11-26: "the English should be showing where you type, in the white parts").
+          const inp = h('input', { type: 'text', class: 'g-input g-syn__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: item.en || '', 'aria-label': `${label}, ${g.title}${item.en ? ` (${item.en})` : ''}` });
           const mark = h('span', { class: 'g-syn__mark', 'aria-live': 'polite' });
           let done = false;
           const next = () => boxes.find((b) => !b.readOnly && b !== inp)?.focus();
@@ -6173,7 +6176,7 @@ export function createUI(ctx) {
           inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
           inp.addEventListener('change', check);
           boxes.push(inp);
-          return h('tr', {}, h('th', { scope: 'row', lang: 'la', text: label }), h('td', {}, inp, ' ', mark));
+          return h('tr', {}, h('th', { scope: 'row', class: 'g-syn__lab', text: label }), h('td', {}, inp, ' ', mark));   // a label, not a word to look up
         })));
       chartBox.replaceChildren(...[
         h('h2', { class: 'g-h2' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
