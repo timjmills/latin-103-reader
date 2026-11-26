@@ -1943,3 +1943,20 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-build__why { margin: .3rem 0 .6rem; padding: .45rem .7rem; border-radius: .6rem; background: color-mix(in srgb, #ffd966 30%, var(--bg)); }
 .g-syn__in::placeholder { color: var(--ink-3, #8a8a8a); font-family: var(--face-ui, system-ui); font-size: .85rem; font-style: italic; opacity: .85; }
 .g-syn__in { width: 14rem; }
+
+/* The plan day by day to the exam (2026-11-26). */
+.g-cal { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
+.g-cal__day { border: 1px solid var(--line); border-radius: .8rem; padding: .6rem .9rem; background: var(--bg-raised, var(--bg)); }
+.g-cal__day.is-today { border: 2px solid #6b4fbb; box-shadow: 0 2px 10px rgba(107, 79, 187, .15); }
+.g-cal__day.is-past { opacity: .9; }
+.g-cal__day.is-rest { background: color-mix(in srgb, var(--ink) 4%, var(--bg)); }
+.g-cal__head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.g-cal__tag { font-size: .75rem; font-weight: 700; padding: .05rem .5rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.g-cal__tag--today { background: #6b4fbb; color: #fff; }
+.g-cal__tag--exam { background: #c0392b; color: #fff; }
+.g-cal__count { margin-left: auto; font-size: .85rem; font-weight: 700; color: #1e8449; }
+.g-cal__list { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .15rem; }
+.g-cal__list li { font-size: .92rem; }
+.g-cal__list li.is-done { color: var(--ink-3, #777); text-decoration: line-through; }
+.g-cal__list li.is-done .g-cal__mark { color: #1e8449; text-decoration: none; }
+.g-cal__list li.is-missed .g-cal__mark { color: #c0392b; }
