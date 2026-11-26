@@ -26,7 +26,7 @@ import { withPassive } from './voices.js';
 import { mainAction, acrossLabel } from './actions.js';
 import { resolveView, tabOf, STUDY_TABS } from './routes.js';
 import { practised, notePractised, timesText, setSyncedCounts, bestOf, practisedToday, daysSince } from '../practised.js';
-import { planToday, DEFAULT_PLAN, isoDay, classWeekOf, learnRounds } from './plan.js';
+import { planToday, DEFAULT_PLAN, isoDay, classWeekOf, learnRounds, studyDays } from './plan.js';
 import { missedForms, missedToReview } from '../misses.js';
 import { ownSecondsToday, activeSeconds, confetti } from '../activetime.js';
 import { tutorOn, tutorTip, tutorTipNodes, tutorError, tutorMoreButton } from '../tutor.js';
@@ -1164,7 +1164,7 @@ export function createUI(ctx) {
     const nav = studyNav;
     body = h('div', { class: 'g-body' });
     root.replaceChildren(h('div', { class: 'g' }, ...[].concat(nav).filter(Boolean), body));
-    const fn = { lesson: renderLessonView, learn: renderLearnStart, setup: renderSetup, session: renderPracticeStart, redo: renderRedo, blocked: renderBlocked, drill: renderDrill, unlimited: renderUnlimited, mixed: renderMixed, catalogue: renderCatalogue, paradigms: renderParadigms, builder: renderBuilder, wordwork: renderWordWork, wwtable: renderWordWorkTable, today: renderToday, plansum: renderPlanSummary, course: renderCourse, chapter: renderChapterPage, sheets: renderSheets, stats: renderStats, history: renderHistory, part: renderPart, chart: renderChart, summary: () => renderToday() };
+    const fn = { lesson: renderLessonView, learn: renderLearnStart, setup: renderSetup, session: renderPracticeStart, redo: renderRedo, blocked: renderBlocked, drill: renderDrill, unlimited: renderUnlimited, mixed: renderMixed, catalogue: renderCatalogue, paradigms: renderParadigms, builder: renderBuilder, calendar: renderCalendar, wordwork: renderWordWork, wwtable: renderWordWorkTable, today: renderToday, plansum: renderPlanSummary, course: renderCourse, chapter: renderChapterPage, sheets: renderSheets, stats: renderStats, history: renderHistory, part: renderPart, chart: renderChart, summary: () => renderToday() };
     (fn[view.name] ?? renderToday)(playOnce ? { ...view.params, play: true } : view.params);
     document.title = `${STUDY_TABS.find((t) => t.id === tab)?.label ?? 'Study'} — Latin 103`;
   }
@@ -5043,6 +5043,22 @@ export function createUI(ctx) {
     const rest = usable.filter((u) => !practisedToday(`para:${u.id}`)).map((u) => ({ u, n: paraCount(u.id), p: partOf(u), f: famOrder.get(u.word) ?? 99 })).sort((a, b) => a.n - b.n || a.p - b.p || a.f - b.f).map((x) => x.u);
     return [...doneToday, ...rest].slice(0, Math.max(perDay, doneToday.length));
   }
+  // A record of each day's plan and what was done of it (2026-11-26: "something that shows each day's plan and what is
+  // checked off, until the 16th"): today's steps, kept as they stand each time the plan is worked out.
+  const DAYLOG_KEY = 'l103.planlog';
+  const readDayLog = () => { try { const v = JSON.parse(localStorage.getItem(DAYLOG_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  function keepDayLog(steps) {
+    try {
+      const all = readDayLog();
+      const day = isoDay();
+      const before = all[day]?.items ?? [];
+      const items = steps.map((x) => ({ key: x.key, label: x.label, done: !!x.done || !!before.find((b) => b.key === x.key)?.done }));
+      for (const b of before) if (!items.some((x) => x.key === b.key)) items.push(b);   // a step gone from the plan once done stays in the record
+      all[day] = { items };
+      const keep = Object.keys(all).sort().slice(-60);
+      localStorage.setItem(DAYLOG_KEY, JSON.stringify(Object.fromEntries(keep.map((k) => [k, all[k]]))));
+    } catch { /* the record is a convenience */ }
+  }
   function planSteps() {
     creditEarlier();
     const order = planOrder();
@@ -5100,6 +5116,7 @@ export function createUI(ctx) {
       game: kind === 'table' ? gameMode(() => render('catalogue', { table: id, play: true })) : skills.get(id)?.paradigms?.length ? () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`star:${st}`) }); } : gameMode(() => goView('blocked', { skill: id })),
       lesson: lessonMode(() => (kind === 'table' ? render('catalogue', { table: id }) : goSkill(id))) }); }
     for (const x of steps) x.go = (gameKept() ? x.game : x.lesson) ?? x.game ?? x.lesson;
+    keepDayLog(steps);
     return { today, steps };
   }
   /** The whole day's minutes left: the run's own reckoning while it runs, else each step's rounds at your last pace. */
@@ -5214,7 +5231,7 @@ export function createUI(ctx) {
       rf.length ? h('section', { class: 'g-review', 'aria-labelledby': 'g-review-h' },
         h('h2', { id: 'g-review-h', class: 'g-h2', text: `Review first · week ${ctx.currentCourseWeekN()}` }),
         h('ul', { class: 'g-chips' }, rf.map((r) => h('li', { class: 'g-chips__li' }, navEl({ class: 'g-chip', 'data-state': r.state, 'data-area': areaOf(r.skill), to: ['lesson', { skill: r.skill }], onclick: () => goView('lesson', { skill: r.skill }) }, titleOf(r.skill), h('span', { class: 'g-chip__state', text: ` · ${STATE_LABEL[r.state]}` })))))) : null,
-      h('p', { class: 'g-acts' }, btn('Choose your own practice…', { to: ['setup', {}], onclick: () => render('setup', {}) }, 'btn btn--quiet'), btn('🧩 Build a drill', { to: ['builder', {}], onclick: () => render('builder', {}) }, 'btn btn--quiet'), btn('📊 Practice chart', { to: ['chart', {}], onclick: () => render('chart', {}) }, 'btn btn--quiet')));
+      h('p', { class: 'g-acts' }, btn('Choose your own practice…', { to: ['setup', {}], onclick: () => render('setup', {}) }, 'btn btn--quiet'), btn('🧩 Build a drill', { to: ['builder', {}], onclick: () => render('builder', {}) }, 'btn btn--quiet'), btn('📅 The plan to the exam', { to: ['calendar', {}], onclick: () => render('calendar', {}) }, 'btn btn--quiet'), btn('📊 Practice chart', { to: ['chart', {}], onclick: () => render('chart', {}) }, 'btn btn--quiet')));
     setBody(
       h('header', { class: 'g-head' }, h('p', { class: 'g-kicker', text: 'Study' }), h('h1', { class: 'g-title', text: 'Daily Study Plan' })),
       planCard(),
@@ -5919,6 +5936,89 @@ export function createUI(ctx) {
     else if (type) body.querySelector('.g-para__typewords')?.scrollIntoView({ block: 'start' });
     else if (at) body.querySelector(`#g-path-${CSS.escape(at)}`)?.scrollIntoView({ block: 'center' });
     else if (showList) body.querySelector('#g-tables-all')?.scrollIntoView({ block: 'start' });
+  }
+
+  /* ------------------------------------------------------- the calendar */
+  /**
+   * The plan day by day to the exam (2026-11-26): the days gone with what was checked off, today as it stands, and each
+   * day to come with what it holds — its full-paradigm parts in the order they will come, the review (the skills due
+   * and the exam sweep's share), the class reading on a class's eve, Sunday's rest.
+   */
+  function renderCalendar() {
+    const goal = planOf().goal;
+    const today = isoDay();
+    const log = readDayLog();
+    const { steps } = planSteps();
+    const fmt = (d) => { const x = new Date(`${d}T12:00:00`); return x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
+    // Days: from the first day kept (or today) to the exam, every day shown.
+    const first = Object.keys(log).sort().find((d) => d >= '2026-11-01') ?? today;
+    const days = [];
+    for (let d = new Date(`${first < today ? first : today}T12:00:00`); isoDay(d) <= goal; d.setDate(d.getDate() + 1)) days.push(isoDay(d));
+    const study = new Set(studyDays(today, goal, planOf().rest));
+    // The paradigm parts to come, as the plan will take them: the least done first, a share of the rest each day.
+    const usable = PARADIGM_UNITS.filter((u) => tableEntries(u.word).some((e) => !u.pos || e.pos === u.pos));
+    const counts = new Map(usable.map((u) => [u.id, paraCount(u.id)]));
+    const todayParas = new Set(paradigmsToday().map((u) => u.id));
+    const fams = [...new Set(usable.map((u) => u.word))];
+    const vf = fams.filter((w) => usable.find((u) => u.word === w).kind === 'verb'), nf = fams.filter((w) => !vf.includes(w));
+    const famOrder = new Map(); for (let i = 0, k = 0; i < Math.max(vf.length, nf.length); i++) { if (vf[i]) famOrder.set(vf[i], k++); if (nf[i]) famOrder.set(nf[i], k++); }
+    const partOf = (u) => usable.filter((x) => x.word === u.word).indexOf(u);
+    for (const id of todayParas) counts.set(id, (counts.get(id) ?? 0) + 1);   // today's own, as if done
+    const future = [...study].filter((d) => d > today);
+    const paraByDay = new Map();
+    future.forEach((d, i) => {
+      const left = future.length - i;
+      const perDay = Math.min(4, Math.max(2, Math.ceil(usable.filter((u) => !counts.get(u.id)).length / left)));
+      const pick = usable.map((u) => ({ u, n: counts.get(u.id) ?? 0, p: partOf(u), f: famOrder.get(u.word) ?? 99 })).sort((a, b) => a.n - b.n || a.p - b.p || a.f - b.f).slice(0, perDay).map((x) => x.u);
+      for (const u of pick) counts.set(u.id, (counts.get(u.id) ?? 0) + 1);
+      paraByDay.set(d, pick);
+    });
+    // The review to come: the learnt skills, spread so each is reviewed before the exam.
+    const learnt = [...skills.keys()].filter((x) => !skills.get(x).set && inRotation(stateOf(x)) && !sentenceOnly(x));
+    const perDayReview = Math.ceil(learnt.length / Math.max(1, future.length + 1));
+    const classOn = (d) => { const c = classWeekOf(d, planOf().classWeek1); return c.classDay === d ? c : null; };
+    const total = { planned: 0, done: 0 };
+    const dayCard = (d) => {
+      const isToday = d === today; const past = d < today; const rest = !study.has(d) && !past && !isToday;
+      let items;
+      if (isToday) items = steps.map((x) => ({ label: x.label, done: !!x.done }));
+      else if (past) items = (log[d]?.items ?? []).map((x) => ({ label: x.label, done: x.done }));
+      else if (rest) items = [];
+      else {
+        items = [];
+        const cls = classWeekOf(d, planOf().classWeek1);
+        const eve = new Date(`${cls.classDay}T12:00:00`); eve.setDate(eve.getDate() - 1);
+        if (isoDay(eve) === d || cls.classDay === d) {
+          const w = (ctx.weeks ?? []).find((x) => x.n === cls.n);
+          const ch = weekSkills(index, cls.n).map((id) => skills.get(id)?.chapter).find(Boolean);
+          items.push({ label: `For class ${fmt(cls.classDay)}: read ${w?.reading ?? (ch ? `cap. ${roman(ch)}` : `week ${cls.n}`)}`, done: false });
+        }
+        items.push({ label: `Corrections and review: the skills due, and about ${perDayReview} more for the exam sweep`, done: false });
+        for (const u of paraByDay.get(d) ?? []) items.push({ label: `Full paradigm: ${u.label}`, done: false });
+      }
+      const done = items.filter((x) => x.done).length;
+      if (past || isToday) { total.planned += items.length; total.done += done; }
+      const head = h('div', { class: 'g-cal__head' },
+        h('b', { text: fmt(d) }),
+        isToday ? h('span', { class: 'g-cal__tag g-cal__tag--today', text: 'Today' }) : null,
+        d === goal ? h('span', { class: 'g-cal__tag g-cal__tag--exam', text: 'Exam' }) : null,
+        rest ? h('span', { class: 'g-cal__tag', text: 'Rest day' }) : null,
+        classOn(d) ? h('span', { class: 'g-cal__tag', text: `Class · week ${classOn(d).n}` }) : null,
+        items.length && (past || isToday) ? h('span', { class: 'g-cal__count', text: `${done} of ${items.length} done` }) : null);
+      const body = past && !items.length ? h('p', { class: 'g-quiet', text: 'No record kept for this day.' })
+        : h('ul', { class: 'g-cal__list' }, items.map((x) => h('li', { class: x.done ? 'is-done' : past ? 'is-missed' : '' }, h('span', { class: 'g-cal__mark', 'aria-hidden': 'true', text: x.done ? '✓' : past ? '✗' : '○' }), ' ', x.label)));
+      return h('section', { class: `g-cal__day${isToday ? ' is-today' : ''}${past ? ' is-past' : ''}${rest ? ' is-rest' : ''}`, 'aria-label': fmt(d) }, head, rest ? null : body);
+    };
+    const cards = days.map(dayCard);
+    const unitsDone = usable.filter((u) => paraCount(u.id)).length;
+    setBody(
+      h('header', { class: 'g-head' },
+        h('p', { class: 'g-kicker', text: 'Daily Study Plan' }),
+        h('h1', { class: 'g-title', text: `The plan to ${fmt(goal)}` }),
+        h('p', { class: 'g-lede', text: `Each day's plan and what has been checked off, to the exam. ${future.length + (study.has(today) ? 1 : 0)} study days left · full paradigms done at least once: ${unitsDone} of ${usable.length} · learnt skills to keep fresh: ${learnt.length}.` }),
+        h('p', { class: 'g-acts' }, btn('← Today\'s plan', { onclick: () => render('today', {}) }, 'btn'))),
+      h('div', { class: 'g-cal' }, cards));
+    setTimeout(() => body.querySelector('.g-cal__day.is-today')?.scrollIntoView({ block: 'start' }), 0);
   }
 
   /* ------------------------------------------------------- the builder */
