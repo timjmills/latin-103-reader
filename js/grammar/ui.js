@@ -2937,6 +2937,13 @@ export function createUI(ctx) {
       g = { ...g, items, fitted: true, totals: {} };
       setTodayRun(g);
     }
+    // A day begun before the full paradigms were in the plan takes today's, once, at its end (2026-11-26).
+    if (!g.para) {
+      const have = new Set(g.items.map((it) => it.key).filter(Boolean));
+      const add = paradigmsToday().filter((u) => !have.has(`para:${u.id}`)).map((u) => ({ t: 's', key: `para:${u.id}`, label: `Full paradigm: ${u.label}` }));
+      g = { ...g, items: [...g.items, ...add], para: true };
+      setTodayRun(g);
+    }
     if (!g.lean) {
       const inPlan = new Set(planOrder());
       const gone = (it) => { const m = /^(learn|play):(.+)$/.exec(it.key ?? ''); return !!m && !inPlan.has(m[2]); };
@@ -3069,7 +3076,7 @@ export function createUI(ctx) {
    * new 3. more review/corrections"). A heading where each begins; `withPhases` threads them into a list of rows.
    */
   const PHASES = { 1: '1 · Corrections & review', 2: '2 · New lessons', 3: '3 · More review & corrections', 4: 'Extra · only if you have time' };
-  const phaseOf = (key) => (['forms', 'redo', 'review'].includes(key) ? 1 : /^(learn|play):/.test(key) || key === 'class-read' ? 2 : 3);
+  const phaseOf = (key) => (['forms', 'redo', 'review'].includes(key) ? 1 : /^(learn|play|para):/.test(key) || key === 'class-read' ? 2 : 3);
   const withPhases = (rows) => { let last = 0; return rows.flatMap(([ph, li]) => { li.dataset.phase = String(ph); const head = ph !== last ? h('li', { class: 'g-phase', 'data-phase': String(ph), 'aria-hidden': 'true', text: PHASES[ph] }) : null; last = ph; return [head, li].filter(Boolean); }); };
   /** A part of the day skipped for now: its rounds still to come go to the end, in the last section. */
   function skipLater(key, inGame = false) {
@@ -3271,6 +3278,17 @@ export function createUI(ctx) {
     const covered = coveredToday();
     const retests = retestDue(retestList().filter((r) => skills.has(r.skill) && !isVocab(r.skill) && !covered.has(r.skill)), now).map((r) => r.skill);
     const due = [...skills.keys()].filter((x) => !skills.get(x).set && !covered.has(x) && inRotation(stateOf(x)) && isDue(stateOf(x), now)).sort((a, b) => thePath().of(a) - thePath().of(b));
+    // The exam sweep (2026-11-26: "a large test review to review everything learnt so far … till December 16"): a share
+    // of the learnt skills not due today, the longest unpractised first, so each is reviewed at least once before then.
+    const goal = planOf().goal;
+    const daysLeft = Math.max(1, Math.round((Date.parse(goal) - Date.parse(isoDay())) / 864e5 * 6 / 7));
+    if (isoDay() <= goal) {
+      const learnt = [...skills.keys()].filter((x) => !skills.get(x).set && inRotation(stateOf(x)) && !sentenceOnly(x));
+      const lastOf = (x) => { try { return Date.parse(pLog().skill(x).last ?? '') || 0; } catch { return 0; } };
+      const want = Math.max(0, Math.ceil(learnt.length / daysLeft) - due.length);
+      const sweep = learnt.filter((x) => !covered.has(x) && !due.includes(x) && now - lastOf(x) > 3 * 864e5).sort((a, b) => lastOf(a) - lastOf(b)).slice(0, want);
+      due.push(...sweep);
+    }
     const missed = missedCount();
     // The forms got wrong today and yesterday and those due back — until they have been played today.
     const forms = practisedToday('forms:') ? 0 : missedToReview().length;
@@ -4906,7 +4924,7 @@ export function createUI(ctx) {
    * The plan is kept in the settings (settings.grammar.plan), so every device follows the same one.
    */
   const REST_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const planOf = () => ({ ...DEFAULT_PLAN, ...(ctx.settings?.grammar?.plan ?? {}) });
+  const planOf = () => { const p = { ...DEFAULT_PLAN, ...(ctx.settings?.grammar?.plan ?? {}) }; if (p.goal === '2026-12-15') p.goal = '2026-12-16'; return p; };   // the exam is on 16 December
   // Skills with a table only (2026-10-30: "no need to keep them"): a skill with no table to play is not in the plan.
   /**
    * The plan's skills (2026-11-13: "take out those individual skills that only practise one specific thing, or one
@@ -4989,6 +5007,42 @@ export function createUI(ctx) {
     const ids = planOrder().filter((id) => !practisedToday(`skill:${id}`) && practisedToday(`tablepart:${id}`));
     if (ids.length) notePractised(ids.flatMap((id) => creditOf(id).map((x) => `skill:${x}`)));
   }
+  /** Every major paradigm in parts a sitting can hold (a verb's indicative active, passive, its subjunctive; a declension). */
+  const V = (voices, moods) => ({ moods, tenses: [], voices, persons: [], types: [] });
+  const N = { numbers: ['sg', 'pl'], cases: [], genders: [], types: [] };
+  const PARADIGM_UNITS = [
+    ...[['amō', '1st conjugation'], ['moneō', '2nd conjugation'], ['regō', '3rd conjugation'], ['capiō', '3rd conjugation (-iō)'], ['audiō', '4th conjugation']].flatMap(([w, n]) => [
+      { id: `${w}-ind-act`, kind: 'verb', pos: 'V', word: w, label: `${n}, ${w} — indicative active (all six tenses)`, ticks: V(['act'], ['ind']) },
+      { id: `${w}-ind-pass`, kind: 'verb', pos: 'V', word: w, label: `${n}, ${w} — indicative passive (all six tenses)`, ticks: V(['pass'], ['ind']) },
+      { id: `${w}-subj`, kind: 'verb', pos: 'V', word: w, label: `${n}, ${w} — subjunctive, active and passive`, ticks: V(['act', 'pass'], ['subj']) }]),
+    ...['sum', 'possum', 'eō', 'ferō', 'volō', 'nōlō', 'mālō'].flatMap((w) => [
+      { id: `${w}-ind`, kind: 'verb', pos: 'V', word: w, label: `${w} — indicative (all six tenses)`, ticks: V(['act', 'pass'], ['ind']) },
+      { id: `${w}-subj`, kind: 'verb', pos: 'V', word: w, label: `${w} — subjunctive`, ticks: V(['act', 'pass'], ['subj']) }]),
+    { id: 'hortor-ind', kind: 'verb', pos: 'V', word: 'hortor', label: 'deponent, hortor — indicative', ticks: V(['pass'], ['ind']) },
+    { id: 'hortor-subj', kind: 'verb', pos: 'V', word: 'hortor', label: 'deponent, hortor — subjunctive', ticks: V(['pass'], ['subj']) },
+    ...[['puella', '1st declension'], ['dominus', '2nd declension'], ['puer', '2nd declension (-er)'], ['dōnum', '2nd declension, neuter'], ['rēx', '3rd declension'], ['corpus', '3rd declension, neuter'],
+      ['cīvis', '3rd declension (i-stem)'], ['mare', '3rd declension (i-stem), neuter'], ['manus', '4th declension'], ['cornū', '4th declension, neuter'], ['rēs', '5th declension']]
+      .map(([w, n]) => ({ id: `${w}-decl`, kind: 'noun', pos: 'N', word: w, label: `${n}, ${w}`, ticks: N })),
+    ...[['bonus', '1st/2nd declension adjective'], ['omnis', '3rd declension adjective'], ['hic', 'hic, haec, hoc'], ['ille', 'ille, illa, illud'], ['is', 'is, ea, id'], ['quī', 'quī, quae, quod'], ['ego', 'ego, tū, nōs, vōs']]
+      .map(([w, n], i) => ({ id: `${w}-decl`, kind: 'noun', pos: i < 2 ? 'ADJ' : null, word: w, label: n, ticks: N })),
+  ];
+  const paraCount = (id) => practised(`para:${id}`);
+  /** Today's paradigms: enough a day to go through them all before the exam, the ones done least (then the oldest) first. */
+  function paradigmsToday() {
+    const goal = planOf().goal;
+    if (isoDay() > goal) return [];
+    const usable = PARADIGM_UNITS.filter((u) => tableEntries(u.word).some((e) => !u.pos || e.pos === u.pos));
+    // Verbs and nouns taken in turn, each word's first part before any word's second: a day is a mix, not one verb.
+    const fams = [...new Set(usable.map((u) => u.word))];
+    const vf = fams.filter((w) => usable.find((u) => u.word === w).kind === 'verb'), nf = fams.filter((w) => usable.find((u) => u.word === w).kind !== 'verb');
+    const famOrder = new Map(); for (let i = 0, k = 0; i < Math.max(vf.length, nf.length); i++) { if (vf[i]) famOrder.set(vf[i], k++); if (nf[i]) famOrder.set(nf[i], k++); }
+    const partOf = (u) => usable.filter((x) => x.word === u.word).indexOf(u);
+    const daysLeft = Math.max(1, Math.round((Date.parse(goal) - Date.parse(isoDay())) / 864e5 * 6 / 7));
+    const perDay = Math.min(4, Math.max(2, Math.ceil(usable.filter((u) => !paraCount(u.id)).length / daysLeft)));
+    const doneToday = usable.filter((u) => practisedToday(`para:${u.id}`));
+    const rest = usable.filter((u) => !practisedToday(`para:${u.id}`)).map((u) => ({ u, n: paraCount(u.id), p: partOf(u), f: famOrder.get(u.word) ?? 99 })).sort((a, b) => a.n - b.n || a.p - b.p || a.f - b.f).map((x) => x.u);
+    return [...doneToday, ...rest].slice(0, Math.max(perDay, doneToday.length));
+  }
   function planSteps() {
     creditEarlier();
     const order = planOrder();
@@ -5026,6 +5080,13 @@ export function createUI(ctx) {
         game: gameMode(() => render('learn', { skill: id })), lesson: lessonMode(() => startSkill(id, 'learn')) });
       const tb = skills.get(id)?.paradigms?.[0];
       if (tb) steps.push({ key: `play:${id}`, label: `Its forms: ${titleOf(id)}`, sub: 'Type it to count', done: practisedToday(`tablepart:${id}`), game: () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`play:${id}`) }); }, lesson: lessonMode(() => render('catalogue', { table: tb })) });
+    }
+    // The full paradigms (2026-11-26: "make sure I have the full paradigms of all major verb and noun forms … include
+    // them in the study plan"): every major chart in short parts, a few a day, the ones done least first, until the exam.
+    for (const u of paradigmsToday()) {
+      const key = `para:${u.id}`;
+      const go = () => { keepGame(true); render('builder', { kind: u.kind, word: u.word, pos: u.pos ?? null, ticks: u.ticks, begin: true, plan: key }); };
+      steps.push({ key, label: `Full paradigm: ${u.label}`, sub: `whole chart · ${paraCount(u.id) ? `done ×${paraCount(u.id)}` : 'not done yet'}`, done: practisedToday(key), game: go, lesson: go });
     }
     // The review the half hour did not reach, after today's learning.
     const restIds = split.rest.flat();
@@ -5971,10 +6032,11 @@ export function createUI(ctx) {
   };
   const countCells = (t, only) => (t?.sections ?? []).reduce((n, sec) => n + (sec.rows ?? []).reduce((m, r) => m + (r.cells ?? []).filter((c) => c && !c.empty && c.key && only(c.key) && cellAnswers(c).length).length, 0), 0);
 
-  async function renderBuilder({ kind: kind0 = null, begin = false, word = null, pos = null, ticks = null } = {}) {
+  async function renderBuilder({ kind: kind0 = null, begin = false, word = null, pos = null, ticks = null, plan = null } = {}) {
     // From a game card's ◧ / ▦: this word, these forms, begun (a drill of one's own).
     if (word && (kind0 === 'verb' || kind0 === 'noun')) {
-      const e = tableEntries(word).find((x) => x.h === word && (!pos || x.pos === pos)) ?? tableEntries(word)[0] ?? null;
+      const fits = (x) => (pos ? x.pos === pos : kind0 === 'verb' ? x.pos === 'V' : x.pos !== 'V');
+      const e = tableEntries(word).find((x) => x.h === word && fits(x)) ?? tableEntries(word).find(fits) ?? tableEntries(word)[0] ?? null;
       const all = buildRead();
       buildWrite({ ...all, kind: kind0, ...(ticks && typeof ticks === 'object' ? { [kind0]: ticks } : {}), [`${kind0}Word`]: e ? { h: e.h, pos: e.pos, label: String(e.lemma ?? e.h) } : all[`${kind0}Word`] ?? null, focus: null, focusKind: null, focusWhy: null, ...(kind0 === 'verb' ? { exercise: 'chart' } : {}) });
     }
@@ -6071,7 +6133,16 @@ export function createUI(ctx) {
       return [...groups.values()];
     };
     /** A drill on the chosen skill's word counts once as that skill's review, through the scheduler (spaced repetition). */
+    // A plan part (a full paradigm): finished, it counts for today and the plan's way on is offered.
+    const planDone = () => {
+      if (!plan) return;
+      notePractised([plan]);
+      const nx = planNextOf(plan);
+      if (nx && !chartBox.querySelector('.g-build__planon')) chartBox.append(h('p', { class: 'g-acts g-build__planon' }, btn(`✓ Done · ${nx.label}`, { onclick: nx.fn }, 'btn btn--primary g-play')));
+      setTimeout(() => chartBox.querySelector('.g-build__planon .btn')?.focus(), 0);
+    };
     const creditFocus = (e, info) => {
+      planDone();
       if (!focusSk || !e) return;
       const fits = (focusSk.paradigms ?? []).some((pid) => (tableIdOf(e, selectRules) ?? '').startsWith(pid) || PID_TYPE[pid] === typeOf(e)?.name || (PID_TYPE[pid] && typeOf(e)?.name?.endsWith(PID_TYPE[pid])));
       if (!fits) return;
