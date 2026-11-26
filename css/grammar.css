@@ -1941,3 +1941,5 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-syn__grids { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-3); justify-content: start; }
 @media (max-width: 520px) { .g-syn__grids { grid-template-columns: 1fr; } }
 .g-build__why { margin: .3rem 0 .6rem; padding: .45rem .7rem; border-radius: .6rem; background: color-mix(in srgb, #ffd966 30%, var(--bg)); }
+.g-syn__in::placeholder { color: var(--ink-3, #8a8a8a); font-family: var(--face-ui, system-ui); font-size: .85rem; font-style: italic; opacity: .85; }
+.g-syn__in { width: 14rem; }
