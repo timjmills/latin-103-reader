@@ -5,7 +5,7 @@
 // from dictionary.describe); the target's dictionary form sits under the item.
 
 import { weekSkills, chapters, roman, inline, loadLesson, loadPartTitles, loadSentences, loadParadigmCatalogue, loadHeadwords, loadOccurrences, loadGenerated, generatedSkillIds, generatedUnreachable, occurrenceLine, KEY_CLASS, KEY_MODELS, entryOfClass, highlightParses } from './lessons.js';
-import { renderParadigm, fitParadigm, cellAnswers, setParadigmGameExtras } from '../wordpanel.js';
+import { renderParadigm, fitParadigm, cellAnswers, cellRight, setParadigmGameExtras } from '../wordpanel.js';
 import { gameSound, playTable, playWay, setPlayWay, harderThan, LADDER, ladderLabel, CASE_ORDER, setGameAside, setGameStat, setGameSection, setGameLesson, setGameWordLinks, ROUND } from '../game.js';
 import { wordRule, ruleCard, focusRule, formRule, skillHow } from '../wordrule.js';
 import { chapter as bookChapter, chapters as bookChapters, grammarViewHash } from '../chapters.js';
@@ -1164,7 +1164,7 @@ export function createUI(ctx) {
     const nav = studyNav;
     body = h('div', { class: 'g-body' });
     root.replaceChildren(h('div', { class: 'g' }, ...[].concat(nav).filter(Boolean), body));
-    const fn = { lesson: renderLessonView, learn: renderLearnStart, setup: renderSetup, session: renderPracticeStart, redo: renderRedo, blocked: renderBlocked, drill: renderDrill, unlimited: renderUnlimited, mixed: renderMixed, catalogue: renderCatalogue, paradigms: renderParadigms, wordwork: renderWordWork, wwtable: renderWordWorkTable, today: renderToday, plansum: renderPlanSummary, course: renderCourse, chapter: renderChapterPage, sheets: renderSheets, stats: renderStats, history: renderHistory, part: renderPart, chart: renderChart, summary: () => renderToday() };
+    const fn = { lesson: renderLessonView, learn: renderLearnStart, setup: renderSetup, session: renderPracticeStart, redo: renderRedo, blocked: renderBlocked, drill: renderDrill, unlimited: renderUnlimited, mixed: renderMixed, catalogue: renderCatalogue, paradigms: renderParadigms, builder: renderBuilder, wordwork: renderWordWork, wwtable: renderWordWorkTable, today: renderToday, plansum: renderPlanSummary, course: renderCourse, chapter: renderChapterPage, sheets: renderSheets, stats: renderStats, history: renderHistory, part: renderPart, chart: renderChart, summary: () => renderToday() };
     (fn[view.name] ?? renderToday)(playOnce ? { ...view.params, play: true } : view.params);
     document.title = `${STUDY_TABS.find((t) => t.id === tab)?.label ?? 'Study'} — Latin 103`;
   }
@@ -5149,7 +5149,7 @@ export function createUI(ctx) {
       rf.length ? h('section', { class: 'g-review', 'aria-labelledby': 'g-review-h' },
         h('h2', { id: 'g-review-h', class: 'g-h2', text: `Review first · week ${ctx.currentCourseWeekN()}` }),
         h('ul', { class: 'g-chips' }, rf.map((r) => h('li', { class: 'g-chips__li' }, navEl({ class: 'g-chip', 'data-state': r.state, 'data-area': areaOf(r.skill), to: ['lesson', { skill: r.skill }], onclick: () => goView('lesson', { skill: r.skill }) }, titleOf(r.skill), h('span', { class: 'g-chip__state', text: ` · ${STATE_LABEL[r.state]}` })))))) : null,
-      h('p', { class: 'g-acts' }, btn('Choose your own practice…', { to: ['setup', {}], onclick: () => render('setup', {}) }, 'btn btn--quiet'), btn('📊 Practice chart', { to: ['chart', {}], onclick: () => render('chart', {}) }, 'btn btn--quiet')));
+      h('p', { class: 'g-acts' }, btn('Choose your own practice…', { to: ['setup', {}], onclick: () => render('setup', {}) }, 'btn btn--quiet'), btn('🧩 Build a drill', { to: ['builder', {}], onclick: () => render('builder', {}) }, 'btn btn--quiet'), btn('📊 Practice chart', { to: ['chart', {}], onclick: () => render('chart', {}) }, 'btn btn--quiet')));
     setBody(
       h('header', { class: 'g-head' }, h('p', { class: 'g-kicker', text: 'Study' }), h('h1', { class: 'g-title', text: 'Daily Study Plan' })),
       planCard(),
@@ -5837,6 +5837,7 @@ export function createUI(ctx) {
       h('section', { class: 'g-cat__sec', 'aria-labelledby': 'g-para-find' },
         h('h2', { id: 'g-para-find', class: 'g-h2', text: 'Find a word' }),
         h('div', { class: 'g-find' }, h('div', { class: 'g-find__box' }, search, list), randomBtn, randomPlay),
+        h('p', { class: 'g-acts' }, btn('🧩 Build a drill: choose cases, tenses, persons…', { onclick: () => render('builder', {}) }, 'btn btn--primary')),
         h('p', { class: 'g-quiet', text: 'Not sure how a word is spelled? Type its first letters and choose it from the list, or take a random one.' })),
       chosen ? h('section', { class: 'g-cat__sec g-para', 'aria-labelledby': 'g-para-word' }, tableBox) : (word ? tableBox : null),
       typeNode,
@@ -5853,6 +5854,234 @@ export function createUI(ctx) {
     else if (type) body.querySelector('.g-para__typewords')?.scrollIntoView({ block: 'start' });
     else if (at) body.querySelector(`#g-path-${CSS.escape(at)}`)?.scrollIntoView({ block: 'center' });
     else if (showList) body.querySelector('#g-tables-all')?.scrollIntoView({ block: 'start' });
+  }
+
+  /* ------------------------------------------------------- the builder */
+  /**
+   * Build a drill (2026-11-26: "for our table can we have something like this — then as well we can still play it in
+   * the game form in order"): tick the kinds of word and the forms (cases and numbers; or moods, tenses, voices and
+   * persons), or name one word; BEGIN gives a random fitting word as a fill-in chart of just those forms, the English
+   * beside each as a hint; "Next word" another; "▶ Play as game" the same forms in the game, in the chart's order.
+   * Typed forms count as practice, like any table.
+   */
+  const BUILD_KEY = 'l103.builder';
+  const buildRead = () => { try { const v = JSON.parse(localStorage.getItem(BUILD_KEY) ?? 'null'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const buildWrite = (v) => { try { localStorage.setItem(BUILD_KEY, JSON.stringify(v)); } catch { /* this visit only */ } };
+  const PRONOUN_WORDS = ['hic', 'ille', 'is', 'iste', 'ipse', 'quī', 'ego', 'tū'];
+  const BUILD = {
+    noun: [
+      { id: 'cases', label: 'Cases', opts: [['nom', 'Nom'], ['gen', 'Gen'], ['dat', 'Dat'], ['acc', 'Acc'], ['abl', 'Abl'], ['voc', 'Voc']] },
+      { id: 'numbers', label: 'Number', opts: [['sg', 'Singular'], ['pl', 'Plural']] },
+      { id: 'genders', label: 'Gender (adjectives and pronouns)', opts: [['m', 'Masculine'], ['f', 'Feminine'], ['n', 'Neuter']] },
+    ],
+    verb: [
+      { id: 'moods', label: 'Mood', opts: [['ind', 'Indicative'], ['subj', 'Subjunctive'], ['imper', 'Imperative']] },
+      { id: 'tenses', label: 'Tense', opts: [['pres', 'Present'], ['impf', 'Imperfect'], ['fut', 'Future'], ['perf', 'Perfect'], ['plupf', 'Pluperfect'], ['futperf', 'Future perfect']] },
+      { id: 'voices', label: 'Voice', opts: [['act', 'Active'], ['pass', 'Passive']] },
+      { id: 'persons', label: 'Subject', opts: [['1sg', 'Ego'], ['2sg', 'Tū'], ['3sg', 'Ille'], ['1pl', 'Nōs'], ['2pl', 'Vōs'], ['3pl', 'Illī']] },
+    ],
+  };
+  /** The cells a choice keeps: an empty group is every one. */
+  const buildOnly = (kind, c) => {
+    const any = (list, v) => !list?.length || list.includes(String(v));
+    if (kind === 'verb') return (key) => {
+      if (!key) return false;
+      if (key.kind === 'imper') return any(c.moods, 'imper') && (c.moods?.length ? true : false) && any(c.voices, key.voice ?? 'act') && any(c.tenses, key.tense ?? 'pres');
+      if (key.kind !== 'finite') return false;
+      if (c.moods?.length && !c.moods.includes(key.mood)) return false;
+      return any(c.tenses, key.tense) && any(c.voices, key.voice) && any(c.persons, `${key.person}${key.number}`);
+    };
+    return (key) => {
+      if (!key || !key.case) return false;
+      if (key.degree != null && key.degree !== 'pos') return false;
+      return any(c.cases, key.case) && any(c.numbers, key.number) && (key.gender == null || any(c.genders, key.gender));
+    };
+  };
+  const buildPool = (kind, types) => {
+    const group = kind === 'verb' ? ['Verbs'] : ['Nouns', 'Adjectives'];
+    const names = types.length ? types : typeIndex().filter((t) => group.includes(t.group)).map((t) => t.name);
+    const out = [];
+    for (const n of names) {
+      if (n === 'Pronouns') { for (const w of PRONOUN_WORDS) { const e = tableEntries(w)[0]; if (e && tableOf(e)) out.push(e); } continue; }
+      out.push(...wordsOfType(n).slice(0, 40));
+    }
+    return out;
+  };
+  const countCells = (t, only) => (t?.sections ?? []).reduce((n, sec) => n + (sec.rows ?? []).reduce((m, r) => m + (r.cells ?? []).filter((c) => c && !c.empty && c.key && only(c.key) && cellAnswers(c).length).length, 0), 0);
+
+  async function renderBuilder({ kind: kind0 = null, begin = false } = {}) {
+    const saved = buildRead();
+    const kind = kind0 === 'verb' || kind0 === 'noun' ? kind0 : saved.kind === 'verb' ? 'verb' : 'noun';
+    // The exercise (2026-11-26, a synopsis as in the learner's screenshot): Conjugate fills in the ticked forms of the
+    // chart; Synopsis takes one subject through every ticked tense, down one column.
+    let exercise = kind === 'verb' && saved.exercise === 'synopsis' ? 'synopsis' : 'chart';
+    // Active and passive, singular and plural, ticked to start (2026-11-26: "by default passive and active, singular and plural").
+    const c = { ...(saved[kind] ?? (kind === 'verb' ? { voices: ['act', 'pass'] } : { numbers: ['sg', 'pl'] })) };
+    const save = () => { const all = buildRead(); buildWrite({ ...all, kind, [kind]: c }); };
+    const typeNames = kind === 'verb' ? typeIndex().filter((t) => t.group === 'Verbs').map((t) => t.name)
+      : [...typeIndex().filter((t) => t.group === 'Nouns' || t.group === 'Adjectives').map((t) => t.name), 'Pronouns'];
+    const boxes = [];
+    const box = (group, value, label) => {
+      const inp = h('input', { type: 'checkbox' });
+      inp.checked = (c[group] ?? []).includes(value);
+      inp.addEventListener('change', () => { const set = new Set(c[group] ?? []); if (inp.checked) set.add(value); else set.delete(value); c[group] = [...set]; save(); });
+      boxes.push({ group, value, inp });
+      return h('label', { class: 'g-build__opt' }, inp, ' ', label);
+    };
+    const allBox = (group, values, label) => {
+      const inp = h('input', { type: 'checkbox' });
+      inp.checked = values.every((v) => (c[group] ?? []).includes(v));
+      inp.addEventListener('change', () => { c[group] = inp.checked ? [...values] : []; save(); boxes.filter((b) => b.group === group).forEach((b) => { b.inp.checked = inp.checked; }); });
+      return h('label', { class: 'g-build__opt g-build__all' }, inp, ' ', label);
+    };
+    const fieldset = (title, group, opts) => h('fieldset', { class: 'g-build__set' }, h('legend', { text: title }),
+      opts.map(([v, l]) => box(group, v, l)), allBox(group, opts.map(([v]) => v), 'All'));
+    const typesSet = fieldset(kind === 'verb' ? 'Kind of verb' : 'Kind of word', 'types', typeNames.map((n) => [n, n === 'Pronouns' ? 'Pronouns (hic, ille, is, quī …)' : cap(shortType(n))]));
+    const formSets = BUILD[kind].map((g) => fieldset(g.label, g.id, g.opts));
+
+    // One word instead: the same search as the Tables page.
+    let specific = saved[`${kind}Word`] ?? null;
+    const specLine = h('p', { class: 'g-quiet g-build__spec' });
+    const paintSpec = () => { specLine.replaceChildren(specific ? h('span', {}, 'Only this word: ', h('b', { lang: 'la', text: specific.label }), ' ', btn('Any word', { onclick: () => { specific = null; buildWrite({ ...buildRead(), [`${kind}Word`]: null }); paintSpec(); } }, 'btn btn--quiet')) : 'Any fitting word, chosen at random.'); };
+    const search = h('input', { type: 'search', class: 'g-input', lang: 'la', autocomplete: 'off', spellcheck: 'false', placeholder: kind === 'verb' ? 'A specific verb: am…, reg…' : 'A specific noun or adjective: rēx, bon…', 'aria-label': 'A specific word' });
+    const sugg = h('div', { class: 'g-chips g-build__sugg' });
+    search.addEventListener('input', () => {
+      const want = kind === 'verb' ? ['V'] : ['N', 'ADJ', 'PRON'];
+      sugg.replaceChildren(...suggestWords(search.value, 8).filter((e) => want.includes(e.pos) || (kind !== 'verb' && tableOf(e) && e.pos !== 'V')).map((e) => btn(wordWithType(e), { onclick: () => { specific = { h: e.h, pos: e.pos, label: String(e.lemma ?? e.h) }; buildWrite({ ...buildRead(), [`${kind}Word`]: specific }); search.value = ''; sugg.replaceChildren(); paintSpec(); } }, 'g-chip')));
+    });
+    paintSpec();
+
+    const chartBox = h('section', { class: 'g-build__chart', 'aria-live': 'polite' });
+    let lastWord = null;
+    const TENSE_NAME = { pres: 'Present', impf: 'Imperfect', fut: 'Future', perf: 'Perfect', plupf: 'Pluperfect', futperf: 'Future perfect' };
+    const PERSON_NAME = { '1sg': 'ego', '2sg': 'tū', '3sg': 'ille', '1pl': 'nōs', '2pl': 'vōs', '3pl': 'illī' };
+    /** One subject through every ticked tense (and mood and voice), in the chart's order: a column to fill in, then a game. */
+    const synopsis = (e, t, person) => {
+      const items = [];
+      (t.sections ?? []).forEach((sec, si) => (sec.rows ?? []).forEach((r) => (r.cells ?? []).forEach((cl, ci) => {
+        const k = cl?.key;
+        if (!cl || cl.empty || !k || k.kind !== 'finite' || `${k.person}${k.number}` !== person) return;
+        if (!buildOnly('verb', { ...c, persons: [person] })(k)) return;
+        const answers = cellAnswers(cl);
+        if (!answers.length) return;
+        let en = '';
+        try { en = dict.cellMeaning?.(e, k) ?? ''; } catch { en = ''; }
+        const label = `${TENSE_NAME[k.tense] ?? k.tense} ${k.mood === 'subj' ? 'subjunctive' : 'indicative'} ${k.voice === 'pass' ? 'passive' : 'active'}`;
+        items.push({ key: `${e.h}|syn|${si}|${ci}|${k.tense}|${k.mood}|${k.voice}`, cue: `${PERSON_NAME[person]} · ${label}`, en, answers, stem: cl.stem || null, ending: cl.ending || null, group: null, col: label, entry: e, form: k });
+      })));
+      return items;
+    };
+    // The forms as plain grids (2026-11-26: "make the look of our tables like this, it's easy, but just with the Latin,
+    // not English"): a small table per tense (rows Ego … Illī) or per number (rows Nom … Voc), the labels on blue, a
+    // box to type each form; Enter checks it and goes to the next box.
+    const CASE_NAME = { nom: 'Nom', gen: 'Gen', dat: 'Dat', acc: 'Acc', abl: 'Abl', voc: 'Voc', loc: 'Loc' };
+    const PERSON_ROW = { '1sg': 'Ego', '2sg': 'Tū', '3sg': 'Ille', '1pl': 'Nōs', '2pl': 'Vōs', '3pl': 'Illī' };
+    const GENDER_NAME = { m: 'masculine', f: 'feminine', n: 'neuter' };
+    const gridItems = (e, t, only) => {
+      const groups = new Map();
+      (t.sections ?? []).forEach((sec, si) => (sec.rows ?? []).forEach((r) => (r.cells ?? []).forEach((cl, ci) => {
+        const k = cl?.key;
+        if (!cl || cl.empty || !k || !only(k)) return;
+        const answers = cellAnswers(cl);
+        if (!answers.length) return;
+        let gid; let title; let row;
+        if (kind === 'verb') {
+          const tense = k.kind === 'imper' ? 'imperative' : `${TENSE_NAME[k.tense] ?? k.tense} ${k.mood === 'subj' ? 'subjunctive' : 'indicative'}`;
+          gid = `${k.kind}|${k.tense}|${k.mood}|${k.voice}`; title = `${tense} ${k.voice === 'pass' ? 'passive' : 'active'}`;
+          row = PERSON_ROW[`${k.person}${k.number}`] ?? r.label;
+        } else {
+          const g = e.pos === 'N' ? null : k.gender;   // a noun has one gender: no need to say it
+          gid = `${k.number}|${g ?? ''}`; title = `${k.number === 'pl' ? 'Plural' : 'Singular'}${g ? ` · ${GENDER_NAME[g] ?? g}` : ''}`;
+          row = CASE_NAME[k.case] ?? r.label;
+        }
+        if (!groups.has(gid)) groups.set(gid, { title, rows: [] });
+        groups.get(gid).rows.push({ label: row, item: { key: `${e.h}|grid|${si}|${ci}|${r.label}`, cue: `${row} · ${title}`, en: '', answers, stem: cl.stem || null, ending: cl.ending || null, group: gid, col: title, entry: e, form: k } });
+      })));
+      return [...groups.values()];
+    };
+    const drawGrids = (e, groups, lede) => {
+      const items = groups.flatMap((g) => g.rows.map((r) => r.item));
+      let right = 0;
+      const score = h('p', { class: 'g-quiet g-syn__score', text: `0 of ${items.length} right` });
+      const boxes = [];
+      const grid = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
+        h('tbody', {}, g.rows.map(({ label, item }) => {
+          const inp = h('input', { type: 'text', class: 'g-input g-syn__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': `${label}, ${g.title}` });
+          const mark = h('span', { class: 'g-syn__mark', 'aria-live': 'polite' });
+          let done = false;
+          const next = () => boxes.find((b) => !b.readOnly && b !== inp)?.focus();
+          const check = () => {
+            if (done || !inp.value.trim()) return;
+            if (cellRight(inp.value, item.answers)) {
+              done = true; right += 1; inp.readOnly = true; inp.classList.add('is-right'); mark.textContent = '✓';
+              score.textContent = `${right} of ${items.length} right`;
+              if (right === items.length) { notePractised([tableKey(e)].filter(Boolean)); score.textContent = `All ${items.length} right ✓`; }
+              next();
+            } else { inp.classList.add('is-wrong'); mark.textContent = `✗ ${item.answers[0]}`; setTimeout(() => inp.classList.remove('is-wrong'), 900); }
+          };
+          inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
+          inp.addEventListener('change', check);
+          boxes.push(inp);
+          return h('tr', {}, h('th', { scope: 'row', lang: 'la', text: label }), h('td', {}, inp, ' ', mark));
+        })));
+      chartBox.replaceChildren(...[
+        h('h2', { class: 'g-h2' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
+        lede ? h('p', { class: 'g-lede' }, lede) : null,
+        h('div', { class: 'g-acts' },
+          btn(playLabel('Play as game'), { onclick: () => playTable({ title: String(e.lemma ?? e.h), subtitle: 'Your drill', items, how: howForCard, countKey: tableKey(e), onNext: begin_, nextLabel: 'Next word →' }), 'aria-label': 'Play these forms as a game, in order' }, 'btn btn--primary g-play'),
+          btn(specific ? 'Again' : 'Next word →', { onclick: begin_ }, 'btn')),
+        h('div', { class: 'g-syn__grids' }, groups.map(grid)),
+        score].filter(Boolean));
+      setTimeout(() => boxes[0]?.focus(), 0);
+    };
+    const drawSynopsis = (e, t, person, items) => drawGrids(e, [{ title: 'Latin', rows: items.map((it) => ({ label: it.col.replace(/ (indicative|subjunctive)/, (m) => (m === ' subjunctive' ? ' subj.' : '')).replace(' active', '').replace(' passive', ' pass.'), item: it })) }],
+      ['Synopsis: ', h('b', { lang: 'la', text: PERSON_NAME[person] }), ` through ${items.length} form${items.length === 1 ? '' : 's'}.`]);
+    const begin_ = () => {
+      const only = buildOnly(kind, c);
+      let e = null; let t = null;
+      if (specific) { e = tableEntries(specific.h).find((x) => x.h === specific.h && (!specific.pos || x.pos === specific.pos)) ?? tableEntries(specific.h)[0] ?? null; t = e && tableOf(e); if (t && !countCells(t, only)) t = null; }
+      else {
+        const pool = buildPool(kind, c.types ?? []);
+        for (let i = 0; i < 40 && pool.length; i++) {
+          const cand = pool[Math.floor(Math.random() * pool.length)];
+          if (pool.length > 1 && lastWord && cand.h === lastWord) continue;
+          const ct = tableOf(cand);
+          if (ct && countCells(ct, only)) { e = cand; t = ct; break; }
+        }
+      }
+      if (!e || !t) { chartBox.replaceChildren(h('p', { class: 'g-quiet', text: specific ? 'That word has none of the ticked forms. Tick other forms, or choose another word.' : 'No word has the ticked forms. Tick a few more boxes.' })); return; }
+      lastWord = e.h;
+      if (kind === 'verb' && exercise === 'synopsis') {
+        const people = (c.persons?.length ? c.persons : ['1sg', '2sg', '3sg', '1pl', '2pl', '3pl']);
+        const person = people[Math.floor(Math.random() * people.length)];
+        const items = synopsis(e, t, person);
+        if (!items.length) { chartBox.replaceChildren(h('p', { class: 'g-quiet', text: 'That word has none of the ticked forms for a synopsis. Tick more tenses.' })); return; }
+        drawSynopsis(e, t, person, items);
+        return;
+      }
+      drawGrids(e, gridItems(e, t, only), null);
+    };
+    const clearAll = () => { for (const g of ['types', ...BUILD[kind].map((x) => x.id)]) c[g] = []; save(); boxes.forEach((b) => { b.inp.checked = false; }); body.querySelectorAll('.g-build__all input').forEach((x) => { x.checked = false; }); };
+    const selectAll = () => { c.types = [...typeNames]; for (const g of BUILD[kind]) c[g.id] = g.opts.map(([v]) => v); save(); boxes.forEach((b) => { b.inp.checked = true; }); body.querySelectorAll('.g-build__all input').forEach((x) => { x.checked = true; }); };
+    const beginBtn = btn('BEGIN ▶', { onclick: () => { save(); begin_(); chartBox.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 'btn btn--primary g-play');
+
+    setBody(
+      h('header', { class: 'g-head' },
+        h('p', { class: 'g-kicker', text: 'Study · Tables' }),
+        h('h1', { class: 'g-title', text: 'Build a drill' }),
+        h('p', { class: 'g-lede', text: 'Tick the kinds of word and the forms you want, or name one word, then BEGIN: a fitting word as a chart to fill in, with the English beside each form. Next word gives another; Play as game runs the same forms in the game, in order. Shift+Enter begins.' })),
+      h('nav', { class: 'g-subnav', 'aria-label': 'Nouns or verbs' },
+        btn('Nouns, adjectives, pronouns', { onclick: () => render('builder', { kind: 'noun' }), 'aria-current': kind === 'noun' ? 'page' : null }, 'g-subnav__btn'),
+        btn('Verbs', { onclick: () => render('builder', { kind: 'verb' }), 'aria-current': kind === 'verb' ? 'page' : null }, 'g-subnav__btn')),
+      h('section', { class: 'g-build' },
+        kind === 'verb' ? h('fieldset', { class: 'g-build__set' }, h('legend', { text: 'Exercise' }),
+          [['chart', 'Conjugate (fill in the chart)'], ['synopsis', 'Synopsis (one subject through every tense)']].map(([v, l]) => { const r = h('input', { type: 'radio', name: 'g-build-ex', value: v }); r.checked = exercise === v; r.addEventListener('change', () => { exercise = v; buildWrite({ ...buildRead(), exercise: v }); }); return h('label', { class: 'g-build__opt' }, r, ' ', l); })) : null,
+        typesSet, ...formSets,
+        h('div', { class: 'g-build__word' }, search, sugg, specLine),
+        h('div', { class: 'g-acts g-build__acts' }, btn('Clear all', { onclick: clearAll }, 'btn'), btn('Select all', { onclick: selectAll }, 'btn'), beginBtn)),
+      chartBox);
+    body.querySelector('.g-build')?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.shiftKey) { ev.preventDefault(); beginBtn.click(); } });
+    if (begin) begin_();
   }
 
   /* ------------------------------------------------------- word work */

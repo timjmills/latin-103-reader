@@ -17,8 +17,9 @@ test('old addresses land on their new home', () => {
   }
 });
 
-test('every view sits under one of the four tabs', () => {
-  assert.deepEqual(STUDY_TABS.map((t) => t.label), ['Daily Study Plan', 'Course', 'Tables', 'Progress']);
+test('every view sits under one of the tabs', () => {
+  assert.deepEqual(STUDY_TABS.map((t) => t.label), ['Daily Study Plan', 'Course', 'Tables', 'Build a drill', 'Progress']);
+  assert.equal(tabOf('builder'), 'drill');
   assert.equal(tabOf('lesson'), 'course');
   assert.equal(tabOf('wordwork'), 'course');
   assert.equal(tabOf('paradigms'), 'tables');

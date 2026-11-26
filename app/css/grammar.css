@@ -1909,3 +1909,34 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-wordmenu__sec { border: 0; margin: var(--s-2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
 .g-wordmenu__sec legend { font-weight: 700; margin-bottom: .2rem; }
 .g-wordmenu__opt { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
+
+/* Build a drill (2026-11-26). */
+.g-build { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: .9rem; background: color-mix(in srgb, #f4b183 28%, var(--bg)); border: 1px solid color-mix(in srgb, #e07b39 35%, var(--line)); }
+.g-build__set { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem 1rem; align-items: center; }
+.g-build__set legend { font-weight: 800; margin-bottom: .2rem; width: 100%; }
+.g-build__opt { display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; white-space: nowrap; }
+.g-build__all { font-weight: 800; }
+.g-build__word { display: grid; gap: .35rem; }
+.g-build__acts { justify-content: flex-end; }
+.g-build__chart { margin-top: var(--s-3); }
+
+/* The synopsis: one subject down the tenses (2026-11-26). */
+.g-syn { border-collapse: collapse; margin: var(--s-2) 0; min-width: min(100%, 36rem); }
+.g-syn th, .g-syn td { padding: .35rem .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.g-syn thead th { background: color-mix(in srgb, #f8c9c9 45%, var(--bg)); }
+.g-syn tbody th { font-style: italic; font-weight: 500; color: var(--ink-2); background: color-mix(in srgb, #cfe3fb 45%, var(--bg)); white-space: nowrap; }
+.g-syn__in { width: 12rem; font-family: var(--face-reading); }
+.g-syn__in.is-right { border-color: #2e8b57; background: color-mix(in srgb, #2e8b57 10%, var(--bg)); }
+.g-syn__in.is-wrong { border-color: #c0392b; }
+.g-syn__mark { font-weight: 700; color: var(--ink-2); }
+.g-syn__en { color: var(--ink-3); font-size: .9rem; }
+
+/* The builder's grids side by side (2026-11-26). */
+.g-syn__grids { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-start; }
+.g-syn__grids .g-syn { min-width: 0; width: auto; }
+.g-syn thead th { text-align: left; letter-spacing: .04em; font-weight: 800; }
+.g-syn tbody th { min-width: 4.5rem; }
+.g-syn__score { margin-top: var(--s-2); }
+/* Two columns: active beside passive, singular beside plural (2026-11-26). */
+.g-syn__grids { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-3); justify-content: start; }
+@media (max-width: 520px) { .g-syn__grids { grid-template-columns: 1fr; } }
