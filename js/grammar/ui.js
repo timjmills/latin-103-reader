@@ -5907,6 +5907,64 @@ export function createUI(ctx) {
     }
     return out;
   };
+  // A skill as the builder's boxes (2026-11-26: "I don't know what to tick, so I want the computer to tick the skills
+  // I need, by the practice progression of Familia Romana and the course").
+  const PID_TYPE = { decl1: '1st declension', decl2m: '2nd declension', decl2n: '2nd declension, neuter', decl2r: '2nd declension (-er / -ir)', decl3: '3rd declension', decl3n: '3rd declension, neuter', decl3i: '3rd declension (i-stem)', decl3in: '3rd declension (i-stem), neuter', decl4: '4th declension', decl4n: '4th declension, neuter', decl5: '5th declension', adj12: '1st/2nd declension adjective', adj3: '3rd declension adjective (three endings)', conj1: '1st conjugation', conj2: '2nd conjugation', conj3: '3rd conjugation', conj3io: '3rd conjugation (-iō)', conj4: '4th conjugation', sum: 'irregular verb', possum: 'irregular verb', eo: 'irregular verb', fero: 'irregular verb', volo: 'irregular verb', nolo: 'irregular verb', malo: 'irregular verb', hic: 'Pronouns', ille: 'Pronouns', is: 'Pronouns', iste: 'Pronouns', ipse: 'Pronouns', qui: 'Pronouns', quis: 'Pronouns', ego: 'Pronouns', tu: 'Pronouns', se: 'Pronouns' };
+  // [mood, tense(s), voices, deponent?]
+  const VERB_TICKS = {
+    'present-indicative-3rd': ['ind', 'pres', ['act']], 'active-personal-endings': ['ind', 'pres', ['act']], 'irregular-verbs-present': ['ind', 'pres', ['act']],
+    'passive-voice': ['ind', 'pres', ['pass']], 'passive-personal-endings': ['ind', 'pres', ['pass']],
+    'imperative': ['imper', null, ['act']], 'future-imperative': ['imper', null, ['act']], 'deponent-imperatives': ['imper', null, ['pass'], true],
+    'imperfect-active': ['ind', 'impf', ['act']], 'imperfect-passive': ['ind', 'impf', ['pass']], 'imperfect-irregular': ['ind', 'impf', ['act']],
+    'future-active': ['ind', 'fut', ['act']], 'future-passive': ['ind', 'fut', ['pass']], 'future-irregular': ['ind', 'fut', ['act']],
+    'perfect-active': ['ind', 'perf', ['act']], 'principal-parts': ['ind', 'perf', ['act']], 'perfect-passive': ['ind', 'perf', ['pass']],
+    'pluperfect': ['ind', 'plupf', ['act', 'pass']], 'future-perfect': ['ind', 'futperf', ['act', 'pass']],
+    'deponent-verbs': ['ind', 'pres', ['pass'], true], 'perfect-deponent': ['ind', 'perf', ['pass'], true],
+    'present-subjunctive': ['subj', 'pres', ['act', 'pass']], 'subjunctive-wish-command': ['subj', 'pres', ['act', 'pass']], 'potential-subjunctive': ['subj', 'pres', ['act']], 'deliberative-subjunctive': ['subj', 'pres', ['act', 'pass']],
+    'imperfect-subjunctive': ['subj', 'impf', ['act', 'pass']], 'sequence-of-tenses': ['subj', ['pres', 'impf'], ['act', 'pass']],
+    'perfect-subjunctive': ['subj', 'perf', ['act', 'pass']], 'pluperfect-subjunctive': ['subj', 'plupf', ['act', 'pass']], 'wishes-utinam': ['subj', ['pres', 'impf', 'plupf'], ['act', 'pass']],
+  };
+  /** The builder's boxes for a skill, or null when its forms are not ones the builder asks (participles, gerunds …). */
+  const ticksOf = (sk) => {
+    if (!sk?.paradigms?.length || sk.set) return null;
+    const known = new Set(typeIndex().map((t) => t.name).concat('Pronouns'));
+    const v = VERB_TICKS[sk.id];
+    if (v) {
+      const [mood, tense, voices, dep] = v;
+      const types = [...new Set(sk.paradigms.map((pid) => PID_TYPE[pid]).filter(Boolean).filter((n) => n.includes('conjugation') || n === 'irregular verb').map((n) => (dep && n !== 'irregular verb' ? `deponent, ${n}` : n)))].filter((n) => known.has(n));
+      return { kind: 'verb', c: { types, moods: [mood], tenses: tense ? [].concat(tense) : [], voices, persons: [] } };
+    }
+    if (sk.paradigms.every((pid) => /^(decl|adj12|adj3|hic|ille|is|iste|ipse|qui|quis|ego|tu|se)$/.test(pid) || /^decl/.test(pid))) {
+      const types = [...new Set(sk.paradigms.map((pid) => PID_TYPE[pid]).filter(Boolean))].filter((n) => known.has(n));
+      if (!types.length) return null;
+      return { kind: 'noun', c: { types, cases: [], numbers: ['sg', 'pl'], genders: [] } };
+    }
+    return null;
+  };
+  /**
+   * What to drill now, by the course: this week's class skills first, then those due for review (spaced repetition),
+   * then any other learnt skill — the one drilled last time not again straight away. `{ id, why }` or null.
+   */
+  const chooseDrill = () => {
+    const last = buildRead().focus ?? null;
+    const learnt = (id) => inRotation(stateOf(id));
+    const cls = (() => { try { return classOf(); } catch { return null; } })();
+    const due = (() => { try { return reviewItems().due ?? []; } catch { return []; } })();
+    const groups = [
+      [(cls?.skills ?? []), (id) => `this week's class (${cls?.reading ?? 'the class'})`],
+      [due, () => 'due for review'],
+      [[...skills.keys()].filter(learnt), () => 'learnt, kept fresh'],
+    ];
+    // The one drilled last time is passed over, so "Choose for me" again moves on (to review, then the rest).
+    let fallback = null;
+    for (const [ids, why] of groups) {
+      const fit = [...new Set(ids)].filter((id) => ticksOf(skills.get(id)));
+      const pick = fit.filter((id) => id !== last);
+      if (!fallback && fit.length) fallback = { id: fit[0], why: why(fit[0]) };
+      if (pick.length) { const id = pick[Math.floor(Math.random() * Math.min(pick.length, 4))]; return { id, why: why(id) }; }
+    }
+    return fallback;
+  };
   const countCells = (t, only) => (t?.sections ?? []).reduce((n, sec) => n + (sec.rows ?? []).reduce((m, r) => m + (r.cells ?? []).filter((c) => c && !c.empty && c.key && only(c.key) && cellAnswers(c).length).length, 0), 0);
 
   async function renderBuilder({ kind: kind0 = null, begin = false } = {}) {
@@ -5917,6 +5975,9 @@ export function createUI(ctx) {
     let exercise = kind === 'verb' && saved.exercise === 'synopsis' ? 'synopsis' : 'chart';
     // Active and passive, singular and plural, ticked to start (2026-11-26: "by default passive and active, singular and plural").
     const c = { ...(saved[kind] ?? (kind === 'verb' ? { voices: ['act', 'pass'] } : { numbers: ['sg', 'pl'] })) };
+    // The skill the boxes were ticked for ("Choose for me"): a drill finished on it counts as its review.
+    const focusId = saved.focusKind === kind ? saved.focus ?? null : null;
+    const focusSk = focusId ? skills.get(focusId) : null;
     const save = () => { const all = buildRead(); buildWrite({ ...all, kind, [kind]: c }); };
     const typeNames = kind === 'verb' ? typeIndex().filter((t) => t.group === 'Verbs').map((t) => t.name)
       : [...typeIndex().filter((t) => t.group === 'Nouns' || t.group === 'Adjectives').map((t) => t.name), 'Pronouns'];
@@ -5999,9 +6060,18 @@ export function createUI(ctx) {
       })));
       return [...groups.values()];
     };
+    /** A drill on the chosen skill's word counts once as that skill's review, through the scheduler (spaced repetition). */
+    const creditFocus = (e, info) => {
+      if (!focusSk || !e) return;
+      const fits = (focusSk.paradigms ?? []).some((pid) => (tableIdOf(e, selectRules) ?? '').startsWith(pid) || PID_TYPE[pid] === typeOf(e)?.name || (PID_TYPE[pid] && typeOf(e)?.name?.endsWith(PID_TYPE[pid])));
+      if (!fits) return;
+      try { if (!gameCredit(focusSk, [e], info)) tableGameDone(focusSk, e)(info); } catch (err) { console.warn('[grammar] the drill was not counted', err?.message || err); }
+      notePractised([`tablepart:${focusSk.id}`]);
+    };
     const drawGrids = (e, groups, lede) => {
       const items = groups.flatMap((g) => g.rows.map((r) => r.item));
       let right = 0;
+      const missed = new Set();
       const score = h('p', { class: 'g-quiet g-syn__score', text: `0 of ${items.length} right` });
       const boxes = [];
       const grid = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
@@ -6015,9 +6085,9 @@ export function createUI(ctx) {
             if (cellRight(inp.value, item.answers)) {
               done = true; right += 1; inp.readOnly = true; inp.classList.add('is-right'); mark.textContent = '✓';
               score.textContent = `${right} of ${items.length} right`;
-              if (right === items.length) { notePractised([tableKey(e)].filter(Boolean)); score.textContent = `All ${items.length} right ✓`; }
+              if (right === items.length) { notePractised([tableKey(e)].filter(Boolean)); score.textContent = `All ${items.length} right ✓`; creditFocus(e, { firstMiss: new Set(missed), shown: new Set(), typed: true, played: new Set(items.map((x) => x.key)) }); }
               next();
-            } else { inp.classList.add('is-wrong'); mark.textContent = `✗ ${item.answers[0]}`; setTimeout(() => inp.classList.remove('is-wrong'), 900); }
+            } else { missed.add(item.key); inp.classList.add('is-wrong'); mark.textContent = `✗ ${item.answers[0]}`; setTimeout(() => inp.classList.remove('is-wrong'), 900); }
           };
           inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
           inp.addEventListener('change', check);
@@ -6028,7 +6098,7 @@ export function createUI(ctx) {
         h('h2', { class: 'g-h2' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
         lede ? h('p', { class: 'g-lede' }, lede) : null,
         h('div', { class: 'g-acts' },
-          btn(playLabel('Play as game'), { onclick: () => playTable({ title: String(e.lemma ?? e.h), subtitle: 'Your drill', items, how: howForCard, countKey: tableKey(e), onNext: begin_, nextLabel: 'Next word →' }), 'aria-label': 'Play these forms as a game, in order' }, 'btn btn--primary g-play'),
+          btn(playLabel('Play as game'), { onclick: () => playTable({ title: String(e.lemma ?? e.h), subtitle: focusSk ? `Your drill · ${focusSk.title}` : 'Your drill', items, how: howForCard, countKey: tableKey(e), onNext: begin_, nextLabel: 'Next word →', onDone: (x = {}) => { if (x.typed && !x.partial) creditFocus(e, x); } }), 'aria-label': 'Play these forms as a game, in order' }, 'btn btn--primary g-play'),
           btn(specific ? 'Again' : 'Next word →', { onclick: begin_ }, 'btn')),
         h('div', { class: 'g-syn__grids' }, groups.map(grid)),
         score].filter(Boolean));
@@ -6063,13 +6133,28 @@ export function createUI(ctx) {
     };
     const clearAll = () => { for (const g of ['types', ...BUILD[kind].map((x) => x.id)]) c[g] = []; save(); boxes.forEach((b) => { b.inp.checked = false; }); body.querySelectorAll('.g-build__all input').forEach((x) => { x.checked = false; }); };
     const selectAll = () => { c.types = [...typeNames]; for (const g of BUILD[kind]) c[g.id] = g.opts.map(([v]) => v); save(); boxes.forEach((b) => { b.inp.checked = true; }); body.querySelectorAll('.g-build__all input').forEach((x) => { x.checked = true; }); };
-    const beginBtn = btn('BEGIN ▶', { onclick: () => { save(); begin_(); chartBox.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 'btn btn--primary g-play');
+    const chooseForMe = () => {
+      const pick = chooseDrill();
+      const t = pick && ticksOf(skills.get(pick.id));
+      if (!t) { ctx.say('Nothing to choose from yet: learn a skill with a table first.'); return; }
+      const all = buildRead();
+      buildWrite({ ...all, kind: t.kind, [t.kind]: t.c, [`${t.kind}Word`]: null, focus: pick.id, focusKind: t.kind, focusWhy: pick.why, ...(t.kind === 'verb' ? { exercise: 'chart' } : {}) });
+      render('builder', { kind: t.kind, begin: true });
+    };
+    const nothingTicked = () => !(c.types?.length) && BUILD[kind].every((g) => !(c[g.id]?.length) || (g.id === 'voices' && c.voices?.length === 2) || (g.id === 'numbers' && c.numbers?.length === 2));
+    const beginBtn = btn('BEGIN ▶', { onclick: () => { if (nothingTicked() && !specific) { chooseForMe(); return; } save(); begin_(); chartBox.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 'btn btn--primary g-play');
+    // Ticking by hand is a drill of one's own: it is no longer the chosen skill's review.
+    const dropFocus = () => { if (!buildRead().focus) return; buildWrite({ ...buildRead(), focus: null, focusKind: null, focusWhy: null }); };
+    setTimeout(() => body.querySelector('.g-build')?.addEventListener('change', (ev) => { if (ev.target?.type === 'checkbox') dropFocus(); }), 0);
+    const why = focusSk ? h('p', { class: 'g-build__why' }, '✨ Chosen for you: ', h('b', { text: focusSk.title }), ` — ${saved.focusWhy ?? 'by the course'}. Finishing it counts as its review.`) : null;
 
     setBody(
       h('header', { class: 'g-head' },
         h('p', { class: 'g-kicker', text: 'Study · Tables' }),
         h('h1', { class: 'g-title', text: 'Build a drill' }),
         h('p', { class: 'g-lede', text: 'Tick the kinds of word and the forms you want, or name one word, then BEGIN: a fitting word as a chart to fill in, with the English beside each form. Next word gives another; Play as game runs the same forms in the game, in order. Shift+Enter begins.' })),
+      h('div', { class: 'g-acts' }, btn('✨ Choose for me', { onclick: chooseForMe, title: 'Tick the boxes for what you need now: this week\'s class, then what is due for review' }, 'btn btn--primary g-play')),
+      why,
       h('nav', { class: 'g-subnav', 'aria-label': 'Nouns or verbs' },
         btn('Nouns, adjectives, pronouns', { onclick: () => render('builder', { kind: 'noun' }), 'aria-current': kind === 'noun' ? 'page' : null }, 'g-subnav__btn'),
         btn('Verbs', { onclick: () => render('builder', { kind: 'verb' }), 'aria-current': kind === 'verb' ? 'page' : null }, 'g-subnav__btn')),

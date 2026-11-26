@@ -1940,3 +1940,4 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 /* Two columns: active beside passive, singular beside plural (2026-11-26). */
 .g-syn__grids { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s-3); justify-content: start; }
 @media (max-width: 520px) { .g-syn__grids { grid-template-columns: 1fr; } }
+.g-build__why { margin: .3rem 0 .6rem; padding: .45rem .7rem; border-radius: .6rem; background: color-mix(in srgb, #ffd966 30%, var(--bg)); }
