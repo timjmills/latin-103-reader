@@ -3130,11 +3130,15 @@ export function createUI(ctx) {
         : pick({ kind: k.kind, tense: k.tense });
     const nominal = k.kind === 'nominal' || !!k.case;
     const num = k.number === 'sg' ? 'singular' : k.number === 'pl' ? 'plural' : '';
-    const href = (params) => `${location.pathname}${location.search}#/grammar/paradigms?${new URLSearchParams(Object.fromEntries(Object.entries({ word: e.h, pos: e.pos ?? '', ...params }).map(([a, v]) => [a, typeof v === 'string' ? v : `j:${JSON.stringify(v)}`])))}`;
+    // Both open the drill builder's grids on this word (2026-11-26: "those icons go to our new chart layout").
+    const href = (params) => `${location.pathname}${location.search}#/grammar/builder?${new URLSearchParams(Object.fromEntries(Object.entries({ word: e.h, pos: e.pos ?? '', kind: nominal ? 'noun' : 'verb', begin: true, ...params }).map(([a, v]) => [a, typeof v === 'string' ? v : `j:${JSON.stringify(v)}`])))}`;
+    const oneTicks = nominal ? { numbers: k.number ? [k.number] : ['sg', 'pl'], cases: [], genders: k.gender && e.pos !== 'N' ? [k.gender] : [], types: [] }
+      : { moods: [k.kind === 'imper' ? 'imper' : k.mood ?? 'ind'], tenses: k.tense ? [k.tense] : [], voices: ['act', 'pass'], persons: [], types: [] };
+    const allTicks = nominal ? { numbers: ['sg', 'pl'], cases: [], genders: [], types: [] } : { moods: [], tenses: [], voices: ['act', 'pass'], persons: [], types: [] };
     const head = String(e.lemma ?? e.h).split(',')[0];
     return {
-      one: { href: href({ focus, play: true }), label: nominal ? `◧ All ${num === 'singular' ? 'sg.' : num === 'plural' ? 'pl.' : 'cases'}` : '◧ Tense', title: nominal ? `Practise ${head} in every case${num ? `, ${num}` : ''} (new tab)` : `Practise ${head} in this tense and mood, active and passive (new tab)` },
-      all: { href: href({ menu: true }), label: 'All ▦', title: `Choose any forms of ${head} to practise (new tab)` },
+      one: { href: href({ ticks: oneTicks }), label: nominal ? `◧ All ${num === 'singular' ? 'sg.' : num === 'plural' ? 'pl.' : 'cases'}` : '◧ Tense', title: nominal ? `Practise ${head} in every case${num ? `, ${num}` : ''} (new tab)` : `Practise ${head} in this tense and mood, active and passive (new tab)` },
+      all: { href: href({ ticks: allTicks }), label: 'All ▦', title: `Choose any forms of ${head} to practise (new tab)` },
     };
   });
   setGameLesson((c) => {
@@ -5967,7 +5971,13 @@ export function createUI(ctx) {
   };
   const countCells = (t, only) => (t?.sections ?? []).reduce((n, sec) => n + (sec.rows ?? []).reduce((m, r) => m + (r.cells ?? []).filter((c) => c && !c.empty && c.key && only(c.key) && cellAnswers(c).length).length, 0), 0);
 
-  async function renderBuilder({ kind: kind0 = null, begin = false } = {}) {
+  async function renderBuilder({ kind: kind0 = null, begin = false, word = null, pos = null, ticks = null } = {}) {
+    // From a game card's ◧ / ▦: this word, these forms, begun (a drill of one's own).
+    if (word && (kind0 === 'verb' || kind0 === 'noun')) {
+      const e = tableEntries(word).find((x) => x.h === word && (!pos || x.pos === pos)) ?? tableEntries(word)[0] ?? null;
+      const all = buildRead();
+      buildWrite({ ...all, kind: kind0, ...(ticks && typeof ticks === 'object' ? { [kind0]: ticks } : {}), [`${kind0}Word`]: e ? { h: e.h, pos: e.pos, label: String(e.lemma ?? e.h) } : all[`${kind0}Word`] ?? null, focus: null, focusKind: null, focusWhy: null, ...(kind0 === 'verb' ? { exercise: 'chart' } : {}) });
+    }
     const saved = buildRead();
     const kind = kind0 === 'verb' || kind0 === 'noun' ? kind0 : saved.kind === 'verb' ? 'verb' : 'noun';
     // The exercise (2026-11-26, a synopsis as in the learner's screenshot): Conjugate fills in the ticked forms of the
