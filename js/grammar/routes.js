@@ -28,6 +28,7 @@ const TABS = {
   today: ['today', 'plansum', 'setup', 'session', 'redo', 'summary'],
   course: ['course', 'chapter', 'map', 'lesson', 'learn', 'part', 'drill', 'blocked', 'unlimited', 'mixed', 'wordwork', 'wwdrills', 'wwtable', 'sheets'],
   tables: ['catalogue', 'paradigms'],
+  drill: ['builder'],
   progress: ['chart', 'stats', 'history'],
 };
 export function tabOf(name) {
@@ -39,5 +40,6 @@ export const STUDY_TABS = [
   { id: 'today', label: 'Daily Study Plan', short: 'Daily Plan', view: 'today' },
   { id: 'course', label: 'Course', view: 'course' },
   { id: 'tables', label: 'Tables', view: 'paradigms' },
+  { id: 'drill', label: 'Build a drill', short: 'Drill', view: 'builder' },   // 2026-11-26: tick the forms, then fill in or play
   { id: 'progress', label: 'Progress', view: 'chart' },
 ];
