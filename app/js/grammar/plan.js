@@ -10,7 +10,7 @@
  * A day missed spreads its skills over the days left, so the plan is always the remaining work over the remaining days.
  */
 // `classWeek1`: the day of the first class (Saturday 5 September 2026: week 9, Cap. XXXI, is Saturday 31 October).
-export const DEFAULT_PLAN = Object.freeze({ goal: '2026-12-15', learnBy: '2026-11-24', rest: 0, classWeek1: '2026-09-05' });
+export const DEFAULT_PLAN = Object.freeze({ goal: '2026-12-16', learnBy: '2026-11-24', rest: 0, classWeek1: '2026-09-05' });   // the exam review, to 16 December (2026-11-26)
 
 /** 'YYYY-MM-DD' of a date, in local time. */
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

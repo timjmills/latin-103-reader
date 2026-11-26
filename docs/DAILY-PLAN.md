@@ -49,6 +49,15 @@ game" buttons.
 - Each course week's chapter, reading and skills are in `app/data/course.json` and `skills.json` (`course: "103"`,
   `week`). The first-class date can be changed in the plan's settings ("first class").
 
+## The exam review (to 16 December 2026)
+- The goal date is **16 December 2026**, the exam.
+- **Exam sweep:** besides the skills due, each day's review takes a share of the learnt skills not practised in the last
+  three days, the longest unpractised first, so every learnt skill is reviewed at least once before the exam.
+- **Full paradigms:** every major chart in parts (each regular conjugation: indicative active, indicative passive,
+  subjunctive; sum, possum, eō, ferō, volō, nōlō, mālō: indicative, subjunctive; a deponent; the eleven noun
+  declension types; the 1st/2nd and 3rd declension adjectives; hic, ille, is, quī, ego/tū), 2–4 a day in phase 2,
+  the ones done least first, as the drill builder's grids (or its game). Finished, a part counts for the day.
+
 ## Which skills are in the plan
 - A case skill (nominative, genitive, accusative, ablative … on the noun tables) is played on the **whole chart** and
   counts for the other case skills of the same tables. So only the first case skill that brings a table not yet in the
