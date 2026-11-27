@@ -2996,6 +2996,13 @@ export function createUI(ctx) {
       g = { ...g, items, fitted: true, totals: {} };
       setTodayRun(g);
     }
+    // Corrections out of the run, once (2026-11-27): those not yet played leave it; they are offered at the end instead.
+    if (!g.nofix) {
+      const isFix = (it) => (it.t === 'r' && it.v === '#forms') || ['forms', 'forms2', 'redo', 'redo2'].includes(it.key);
+      const at = g.at ?? 0;
+      g = { ...g, items: g.items.filter((it, i) => i <= at || !isFix(it)), nofix: true };
+      setTodayRun(g);
+    }
     // A day begun before the full paradigms were in the plan takes today's, once, at its end (2026-11-26).
     if (!g.para) {
       const have = new Set(g.items.map((it) => it.key).filter(Boolean));
@@ -3019,14 +3026,14 @@ export function createUI(ctx) {
     // corrections"), never in front of today's learning.
     if (g.mode === 'game') {
       const present = new Set(g.items.filter((it) => it.t === 'r').flatMap((it) => (Array.isArray(it.v) ? it.v : [it.v])));
-      if (r.forms && !has((it) => it.t === 'r' && it.v === '#forms')) add.push({ t: 'r', v: '#forms', more: true, bonus: true, label: 'More corrections: forms you got wrong' });
+      // (corrections are offered at the end of the day, not added: 2026-11-27) if (r.forms && !has((it) => it.t === 'r' && it.v === '#forms')) add.push({ t: 'r', v: '#forms', more: true, bonus: true, label: 'More corrections: forms you got wrong' });
       const fresh = [...new Set([...r.retests, ...r.due])].filter((x) => !present.has(x) && !sentenceOnly(x));
       for (const x of reviewRounds(fresh, reviewMixed())) add.push({ t: 'r', v: x, more: true, bonus: true, label: `More review: ${roundName(x)}` });
     } else {
       if (reviewSplit().rest.length && !has((it) => it.key === 'review2')) add.push({ t: 's', key: 'review2', bonus: true, label: 'More review' });
-      if (r.forms && !has((it) => it.key === 'forms' || it.key === 'forms2')) add.push({ t: 's', key: 'forms2', bonus: true, label: 'More corrections: forms you got wrong' });
+      // (corrections are offered at the end of the day, not added: 2026-11-27) if (r.forms && !has((it) => it.key === 'forms' || it.key === 'forms2')) add.push({ t: 's', key: 'forms2', bonus: true, label: 'More corrections: forms you got wrong' });
     }
-    if (r.missed && !has((it) => it.key === 'redo' || it.key === 'redo2')) add.push({ t: 's', key: 'redo2', bonus: true, label: `More corrections: questions you got wrong (${r.missed})` });
+    // (corrections are offered at the end of the day, not added: 2026-11-27) if (r.missed && !has((it) => it.key === 'redo' || it.key === 'redo2')) add.push({ t: 's', key: 'redo2', bonus: true, label: `More corrections: questions you got wrong (${r.missed})` });
     if (!add.length) return g;
     const next = { ...g, items: [...g.items, ...add] };
     setTodayRun(next);
@@ -3163,6 +3170,7 @@ export function createUI(ctx) {
       ((p) => (p ? h('p', { class: `g-planpanel__now ${p.complete ? 'is-done' : 'is-todo'}`, role: 'status' },
         p.complete ? `✓ Done: ${p.label}` : g.lastDone && p.done ? `✓ Done: ${g.lastDone} · ${p.label}: ${p.done} of ${p.total} rounds done, ${p.left} to go` : `Still to do: ${p.label} — ${p.key === 'review' || p.key === 'review2' || p.key === 'forms' ? 'type every form right (Type it) to cover it' : p.key === 'redo' ? 'answer each one right' : p.key.startsWith('learn:') ? (g.mode === 'game' ? 'play each step of its sequence, typed' : 'pass the Learn lesson (6 of the last 10 right)') : 'a typed round finishes it'}`) : null))(rp.parts.find((x) => x.here)),
       rp.planDone ? h('p', { class: 'g-plan__alldone', role: 'status', text: "🎉 Today's plan is done. Anything below is extra." }) : null,
+      rp.planDone ? correctionsOffer() : null,
       h('p', { class: 'g-side__planhead' }, h('span', { 'data-plan-rounds': '', text: `${rp.done} of ${rp.total} rounds · ` }), h('b', { 'data-plan-min': '', text: rp.minsLeft > 0 ? `${minsText(rp.minsLeft)} left` : 'all done ✓' })),
       extraLine(rp),
       h('div', { class: 'g-planpanel__bar', style: `--p:${rp.total ? Math.round((rp.done / rp.total) * 100) : 0}%`, 'aria-hidden': 'true' }),
@@ -5118,6 +5126,16 @@ export function createUI(ctx) {
       localStorage.setItem(DAYLOG_KEY, JSON.stringify(Object.fromEntries(keep.map((k) => [k, all[k]]))));
     } catch { /* the record is a convenience */ }
   }
+  /** The corrections, offered (2026-11-27): the forms and the questions got wrong, each a button, played only if chosen. */
+  function correctionsOffer() {
+    const r = reviewItems();
+    if (!r.forms && !r.missed) return null;
+    return h('div', { class: 'g-fixoffer' },
+      h('p', { class: 'g-fixoffer__h', text: 'Optional: go over what you got wrong' }),
+      h('p', { class: 'g-acts' },
+        r.forms ? btn(`🔁 Forms you got wrong (${r.forms})`, { onclick: () => { keepGame(true); playMisses(); } }, 'btn') : null,
+        r.missed ? btn(`🔁 Questions you got wrong (${r.missed})`, { onclick: () => goView('redo', { size: PLAN_SENTENCES }) }, 'btn') : null));
+  }
   function planSteps() {
     creditEarlier();
     const order = planOrder();
@@ -5138,8 +5156,10 @@ export function createUI(ctx) {
     const split = reviewSplit();
     // Every day, what was wrong (2026-10-28: "each day reviewing everything that was wrong too … all errors from that
     // day and the day before"): the forms missed in games, and the questions missed in lessons.
-    if (r.forms || practisedToday('forms:')) steps.push({ key: 'forms', label: r.forms ? `Corrections (up to ${FIX_MIN} min): forms you got wrong (${r.forms})` : 'Corrections: forms you got wrong', sub: r.forms > ROUND ? `${Math.ceil(r.forms / ROUND)} rounds of ${ROUND}` : 'typed right twice and they leave', done: !r.forms, game: () => playMisses(), lesson: () => playMisses() });
-    if (r.missed) steps.push({ key: 'redo', label: `Corrections: questions you got wrong (${r.missed})`, sub: `${Math.ceil(r.missed / PLAN_SENTENCES)} round${r.missed > PLAN_SENTENCES ? 's' : ''} of ${PLAN_SENTENCES}`, done: false, game: gameMode(() => goView('redo', { size: PLAN_SENTENCES })), lesson: lessonMode(() => goView('redo', { size: PLAN_SENTENCES })) });
+    // Corrections are no longer steps of the plan (2026-11-27: "don't review the things got wrong automatically — a separate
+    // button or option at the end of the day"): correctionsOffer() below.
+    // if (r.forms || practisedToday('forms:')) steps.push({ key: 'forms', label: r.forms ? `Corrections (up to ${FIX_MIN} min): forms you got wrong (${r.forms})` : 'Corrections: forms you got wrong', sub: r.forms > ROUND ? `${Math.ceil(r.forms / ROUND)} rounds of ${ROUND}` : 'typed right twice and they leave', done: !r.forms, game: () => playMisses(), lesson: () => playMisses() });
+    // if (r.missed) steps.push({ key: 'redo', label: `Corrections: questions you got wrong (${r.missed})`, sub: `${Math.ceil(r.missed / PLAN_SENTENCES)} round${r.missed > PLAN_SENTENCES ? 's' : ''} of ${PLAN_SENTENCES}`, done: false, game: gameMode(() => goView('redo', { size: PLAN_SENTENCES })), lesson: lessonMode(() => goView('redo', { size: PLAN_SENTENCES })) });
     const firstIds = split.first.flat();
     if (firstIds.length || (rn && !split.rest.length) || (!rn && today.kind !== 'rest')) steps.push({ key: 'review', label: firstIds.length ? `Review (up to ${REVIEW_MIN} min): ${firstIds.length} skill${firstIds.length === 1 ? '' : 's'} due` : 'Review: no skill due', sub: firstIds.length ? `${split.first.length} round${split.first.length === 1 ? '' : 's'}, the most overdue first` : '', done: !firstIds.length,
       game: () => openReviewGame(), lesson: firstIds.length ? lessonMode(() => goView('session', { due: true, size: Math.min(30, Math.max(6, firstIds.length * 3)) })) : null });
@@ -5251,6 +5271,7 @@ export function createUI(ctx) {
           h('div', {}, h('b', { text: rp.minsLeft > 0 ? minsText(rp.minsLeft).replace('~', '') : '0' }), h('span', { text: 'still to go' }))),
         h('div', { class: 'g-planpanel__bar', style: `--p:${pct}%`, 'aria-hidden': 'true' }),
         rp.planDone ? h('p', { class: 'g-plan__alldone', role: 'status', text: "🎉 Today's plan is done. Anything more is extra." }) : null,
+        rp.planDone ? correctionsOffer() : null,
         extraLine(rp),
         h('ul', { class: 'g-plansum__phases' }, phaseRows.map((r) => h('li', { 'data-phase': String(r.ph) },
           h('span', { class: 'g-plansum__ph', text: PHASES[r.ph] }),
@@ -5290,6 +5311,7 @@ export function createUI(ctx) {
       rf.length ? h('section', { class: 'g-review', 'aria-labelledby': 'g-review-h' },
         h('h2', { id: 'g-review-h', class: 'g-h2', text: `Review first · week ${ctx.currentCourseWeekN()}` }),
         h('ul', { class: 'g-chips' }, rf.map((r) => h('li', { class: 'g-chips__li' }, navEl({ class: 'g-chip', 'data-state': r.state, 'data-area': areaOf(r.skill), to: ['lesson', { skill: r.skill }], onclick: () => goView('lesson', { skill: r.skill }) }, titleOf(r.skill), h('span', { class: 'g-chip__state', text: ` · ${STATE_LABEL[r.state]}` })))))) : null,
+      correctionsOffer(),   // the corrections, there whenever wanted
       h('p', { class: 'g-acts' }, btn('Choose your own practice…', { to: ['setup', {}], onclick: () => render('setup', {}) }, 'btn btn--quiet'), btn('🧩 Build a drill', { to: ['builder', {}], onclick: () => render('builder', {}) }, 'btn btn--quiet'), btn('📅 The plan to the exam', { to: ['calendar', {}], onclick: () => render('calendar', {}) }, 'btn btn--quiet'), btn('📊 Practice chart', { to: ['chart', {}], onclick: () => render('chart', {}) }, 'btn btn--quiet')));
     setBody(
       h('header', { class: 'g-head' }, h('p', { class: 'g-kicker', text: 'Study' }), h('h1', { class: 'g-title', text: 'Daily Study Plan' })),
