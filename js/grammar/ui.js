@@ -25,7 +25,7 @@ import { appliesTo, exampleOf } from './applies.js';
 import { withPassive } from './voices.js';
 import { mainAction, acrossLabel } from './actions.js';
 import { resolveView, tabOf, STUDY_TABS } from './routes.js';
-import { practised, notePractised, timesText, setSyncedCounts, bestOf, practisedToday, daysSince } from '../practised.js';
+import { practised, notePractised, timesText, setSyncedCounts, bestOf, practisedToday, daysSince, reloadPractised } from '../practised.js';
 import { planToday, DEFAULT_PLAN, isoDay, classWeekOf, learnRounds, studyDays } from './plan.js';
 import { missedForms, missedToReview } from '../misses.js';
 import { ownSecondsToday, activeSeconds, confetti } from '../activetime.js';
@@ -1139,6 +1139,65 @@ export function createUI(ctx) {
     return logMemo.log;
   };
   setSyncedCounts((key) => pLog().count(key));
+
+  /* ------------------------------------------------------------ across devices */
+  /**
+   * What this device keeps for itself, carried to the others through the synced settings (2026-11-26: "it should work
+   * across devices, everything should"): the practice counts, today's ticks and the day's run, the plan's day-by-day
+   * record, a lesson's steps, the drill builder's choices, a round left half way. Each is merged, never overwritten: a
+   * count takes the higher, ticks join, the further run and the later save win; so nothing done on either is lost.
+   * The tutor's key stays on its own device.
+   */
+  const MIRROR = {
+    'l103.practised': (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b ?? {})) o[k] = Math.max(Number(o[k]) || 0, Number(v) || 0); return o; },
+    'l103.practised.last': (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b ?? {})) o[k] = Math.max(Number(o[k]) || 0, Number(v) || 0); return o; },
+    'l103.today': (a, b) => (!a ? b : !b ? a : a.date === b.date ? { date: a.date, keys: [...new Set([...(a.keys ?? []), ...(b.keys ?? [])])] } : a.date > b.date ? a : b),
+    'l103.plan.covered': (a, b) => (!a ? b : !b ? a : a.day === b.day ? { day: a.day, ids: [...new Set([...(a.ids ?? []), ...(b.ids ?? [])])] } : a.day > b.day ? a : b),
+    'l103.learnSeq': (a, b) => (!a ? b : !b ? a : a.day === b.day ? { day: a.day, steps: Object.fromEntries([...new Set([...Object.keys(a.steps ?? {}), ...Object.keys(b.steps ?? {})])].map((k) => [k, Math.max(a.steps?.[k] ?? -1, b.steps?.[k] ?? -1)])) } : a.day > b.day ? a : b),
+    'l103.planlog': (a, b) => {
+      const o = { ...(a ?? {}) };
+      for (const [d, v] of Object.entries(b ?? {})) {
+        const mine = o[d]?.items ?? [];
+        const items = [...mine];
+        for (const it of v?.items ?? []) { const m = items.find((x) => x.key === it.key); if (m) m.done = m.done || it.done; else items.push(it); }
+        o[d] = { items };
+      }
+      return Object.fromEntries(Object.keys(o).sort().slice(-60).map((k) => [k, o[k]]));
+    },
+    'l103.todayRun': (a, b) => (!a ? b : !b ? a : a.day !== b.day ? (a.day > b.day ? a : b) : (Number(b.at) || 0) > (Number(a.at) || 0) ? b : a),
+    'l103.builder': (a, b) => ({ ...(b ?? {}), ...(a ?? {}) }),
+    'l103.game.saved': (a, b) => { const o = { ...(b ?? {}) }; for (const [k, v] of Object.entries(a ?? {})) if (!o[k] || (Number(v?.t) || 0) >= (Number(o[k]?.t) || 0)) o[k] = v; return o; },
+  };
+  const readLocal = (k) => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
+  let mirrorSent = '';
+  let mirrorBusy = false;
+  async function syncMirror({ push = true } = {}) {
+    if (mirrorBusy || !ctx.store?.getSettings) return;
+    mirrorBusy = true;
+    try {
+      const fresh = await Promise.resolve().then(() => ctx.store.getSettings()).catch(() => null);
+      const remote = fresh?.grammar?.mirror ?? {};
+      const merged = {};
+      let changedHere = false;
+      for (const [k, merge] of Object.entries(MIRROR)) {
+        const here = readLocal(k);
+        const there = remote[k] ?? null;
+        const m = here == null ? there : there == null ? here : merge(here, there);
+        merged[k] = m;
+        if (m != null && JSON.stringify(m) !== JSON.stringify(here)) { try { localStorage.setItem(k, JSON.stringify(m)); changedHere = true; } catch { /* full */ } }
+      }
+      if (changedHere) { reloadPractised(); try { refresh(); paintSide?.(); } catch { /* the next drawing shows it */ } }
+      const out = JSON.stringify(merged);
+      if (push && out !== JSON.stringify(remote) && out !== mirrorSent && ctx.saveSetting) {
+        mirrorSent = out;
+        await ctx.saveSetting({ grammar: { ...(fresh?.grammar ?? ctx.settings?.grammar ?? {}), mirror: merged } });
+      }
+    } catch (e) { console.warn('[grammar] the devices could not be brought together', e?.message || e); }
+    finally { mirrorBusy = false; }
+  }
+  setTimeout(() => syncMirror(), 1500);
+  setInterval(() => { if (document.visibilityState === 'visible') syncMirror(); }, 120000);
+  document.addEventListener('visibilitychange', () => syncMirror({ push: true }));
 
   /* ------------------------------------------------------------ shell */
   /** The one Lesson / Game switch (kept on this device): every start follows it; a session's own switch still changes it. */

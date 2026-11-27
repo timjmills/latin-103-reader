@@ -87,3 +87,6 @@ export const bestOf = (key) => Number(load()[`best:${key}`]) || 0;
 
 /** Days since `key` was last practised to the end (Infinity when never, or before this was kept). */
 export const daysSince = (key, now = Date.now()) => { const t = Number(loadLast()[key]); return t > 0 ? (now - t) / 864e5 : Infinity; };
+
+/** Forget what was read, so the next look reads storage again (another device's counts merged in, 2026-11-26). */
+export function reloadPractised() { memo = null; lastMemo = null; dayMemo = null; }
