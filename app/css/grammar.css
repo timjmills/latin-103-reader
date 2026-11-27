@@ -1960,3 +1960,5 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-cal__list li.is-done { color: var(--ink-3, #777); text-decoration: line-through; }
 .g-cal__list li.is-done .g-cal__mark { color: #1e8449; text-decoration: none; }
 .g-cal__list li.is-missed .g-cal__mark { color: #c0392b; }
+.g-fixoffer { margin: var(--s-2) 0; padding: .5rem .8rem; border-radius: .7rem; border: 1px dashed var(--line-strong, #bbb); }
+.g-fixoffer__h { margin: 0 0 .3rem; font-weight: 700; font-size: .9rem; color: var(--ink-2); }

@@ -49,6 +49,11 @@ game" buttons.
 - Each course week's chapter, reading and skills are in `app/data/course.json` and `skills.json` (`course: "103"`,
   `week`). The first-class date can be changed in the plan's settings ("first class").
 
+## Corrections are optional (2026-11-27)
+- The forms and questions got wrong are **not** steps of the plan any more and are not added during the day. They are
+  offered as buttons ("Optional: go over what you got wrong") when the day's plan is done, and on the plan page at any
+  time. They still come back in the review game's own corrections if played.
+
 ## The exam review (to 16 December 2026)
 - The goal date is **16 December 2026**, the exam.
 - **Exam sweep:** besides the skills due, each day's review takes a share of the learnt skills not practised in the last
