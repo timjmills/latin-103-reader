@@ -2003,3 +2003,5 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-syn__itype { padding: 0 .45rem; border-radius: 999px; background: color-mix(in srgb, #7aa7e0 22%, var(--bg)); color: var(--ink); font-size: .8rem; font-weight: 700; }
 /* The zoomed table can be wide: the tables wrap instead of running off the side. */
 .g-gridd .g-syn__grids { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.g-gridd__auto { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); flex-basis: 100%; }
+.g-gridd__auto p { margin: 0; }

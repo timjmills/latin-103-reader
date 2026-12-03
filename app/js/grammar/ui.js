@@ -4142,9 +4142,20 @@ export function createUI(ctx) {
         return;
       }
       if (replay) notePractised(['replay:']);
-      onward.replaceChildren(next ? btn(`✓ Done · ${next.label}`, { onclick: () => { close(); next.fn(); } }, 'btn btn--primary g-play')
+      onward.replaceChildren(next ? btn(`✓ Done · ${next.label}`, { onclick: () => { clearInterval(autoT); close(); next.fn(); } }, 'btn btn--primary g-play')
         : btn('✓ Done', { onclick: () => { close(); render('today'); } }, 'btn btn--primary g-play'));
       setTimeout(() => onward.querySelector('.btn')?.focus(), 0);
+      // On by itself (2026-12-03: "it should automatically go to the next round/game with no need to push any buttons").
+      let autoT = null;
+      if (next) {
+        let n = 2;
+        const note = h('p', { class: 'g-quiet', role: 'status' });
+        const paint = () => { note.textContent = `${next.label.replace(/\s*→$/, '')} — in ${n}…`; };
+        paint();
+        autoT = setInterval(() => { if (!d.open) { clearInterval(autoT); return; } n -= 1; if (n <= 0) { clearInterval(autoT); close(); next.fn(); } else paint(); }, 1000);
+        const stay = btn('Stay here', { onclick: () => { clearInterval(autoT); note.textContent = 'Staying here: ✓ Done goes on when you are ready.'; stay.remove(); onward.querySelector('.g-play')?.focus(); } }, 'btn btn--quiet');
+        onward.prepend(h('div', { class: 'g-gridd__auto' }, note, stay));
+      }
       paintSide?.();
     };
     const table = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
@@ -5557,6 +5568,18 @@ export function createUI(ctx) {
         planPanel(g)));
     // Enter goes on (2026-11-14: "use the Enter key to move on to the next round or whatever is next"): the way on has the focus.
     setTimeout(() => { const b = body.querySelector('.g-plansum .g-play, .g-acts .g-play'); if (b && !b.closest('[hidden]')) b.focus({ preventScroll: true }); }, 0);
+    // …and the plan goes on by itself (2026-12-03: "no need to push any buttons"), until the planned part of the day is
+    // done; the extras wait to be chosen. "Stay here" stops it; leaving the page does too.
+    if (!rp.planDone && !g.items[i].bonus) {
+      let n = 3;
+      const note = h('p', { class: 'g-quiet', role: 'status' });
+      const paint = () => { note.textContent = `Next: ${g.items[i].label} — in ${n}…`; };
+      paint();
+      const here = body;
+      const t = setInterval(() => { if (!here.isConnected || view.name !== 'plansum') { clearInterval(t); return; } n -= 1; if (n <= 0) { clearInterval(t); runToday(i); } else paint(); }, 1000);
+      const stay = btn('Stay here', { onclick: () => { clearInterval(t); note.textContent = 'Staying here: Next goes on when you are ready.'; stay.remove(); } }, 'btn btn--quiet');
+      body.querySelector('.g-plansum .g-acts')?.before(h('div', { class: 'g-gridd__auto' }, note, stay));
+    }
   }
   async function renderToday() {
     const titles = await partTitles();

@@ -1180,14 +1180,16 @@ export function playTable({ title = '', subtitle = '', items = [], id = null, on
     // the next round, or the plan's next step. A short count first, and "Stay here".
     // A Flash round goes straight on to the same round typed, in any game (2026-11-14: "after I do a round in Flash it
     // should automatically move that same round to Type and give credit once it's done"): only a typed round counts.
-    if (untilRight || mode === 'flash') {
+    // Every game now (2026-12-03: "on both modes, focus and wheel, it should automatically go to the next round/game with
+    // no need to push any buttons"): whatever comes next starts by itself after a short count; "Stay here" stops it.
+    {
       const goType = mode !== 'type';
       const fn = goType ? () => { write('mode', 'type'); write('shuffle', false); thisRound()(); }
         : misses.length ? again(misses, 'The ones missed — until each is right', null)
           : nextRound ? () => nextRound.click() : onNext ? () => { close(true); onNext(); } : null;
       const what = goType ? 'This round again, typed (only typed rounds count)' : misses.length ? `The ${misses.length} you missed, again` : nextRound ? 'The next round' : nextLabel.replace(/\s*→$/, '');
       if (fn) {
-        let n = goType ? 2 : 4;
+        let n = 2;
         const note = el('p', { class: 'gm__autonext', role: 'status' });
         const paint = () => { note.textContent = `${what} — in ${n}…`; };
         paint();
