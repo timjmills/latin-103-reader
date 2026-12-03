@@ -2713,6 +2713,15 @@ export function createUI(ctx) {
     };
     const list = (recent.length ? recent : missedForms()).slice(0, ROUND).map((r) => { const e = entryOf(r.card); return e ? { ...r.card, entry: e } : r.card; });
     if (!list.length) { ctx.say('No missed forms to review.'); return; }
+    // Fill in the tables (2026-12-03: "when I have it in fill in the tables and press carry on … it still goes to the
+    // game wheel"): the corrections too, each word's forms as its own small tables.
+    if (gridOn()) {
+      const cards = list.map((c) => ({ ...c, entry: c.entry ?? { lemma: c.lemma ?? '' }, row: c.row ?? c.cue ?? '' }));
+      const words = [];
+      for (const c of cards) if (!words.some((e) => e === c.entry || (e.h != null && e.h === c.entry.h && e.pos === c.entry.pos))) words.push(c.entry);
+      playSkillGrid({ sk: { title: round ? `${round} · Forms you got wrong` : 'Forms you got wrong' }, words, cards, round: `Corrections · ${cards.length} form${cards.length === 1 ? '' : 's'}: typed right twice running and they leave`, next, corrections: true });
+      return;
+    }
     if (gameKept()) gameDrillOn();
     playTable({ title: round ? `${round} · Forms you got wrong` : 'Forms you got wrong', how: howForCard, subtitle: `${list.length} form${list.length === 1 ? '' : 's'}: today's, yesterday's and those due back. Typed right twice running and they leave the list`, items: list, rule: null, ruleFirst: false,
       countKey: 'forms:',
@@ -4037,7 +4046,7 @@ export function createUI(ctx) {
     for (const c of cards) {
       const k = c.form ?? {};
       const e = c.entry ?? {};
-      const who = `${e.h}|${e.pos}`;
+      const who = e.h != null ? `${e.h}|${e.pos}` : `?|${e.lemma ?? ''}|${c.key}`;
       let gid; let title; let row;
       const person = k.person != null && k.number ? `${k.person}${k.number}` : null;
       if ((k.kind === 'finite' || k.kind === 'imper') && person) {
@@ -4085,7 +4094,7 @@ export function createUI(ctx) {
     for (const c of cards) if (!words.some((e) => e.h === c.entry.h && e.pos === c.entry.pos)) words.push(c.entry);
     playSkillGrid({ sk: { title: 'Replay: the forms you missed today' }, words, cards, round: `Replay · ${cards.length} form${cards.length === 1 ? '' : 's'}`, next, replay: true });
   }
-  function playSkillGrid({ sk, words, cards, round = '', next = null, finish, countKeys = [], asGame = null, replay = false, pass = 1 }) {
+  function playSkillGrid({ sk, words, cards, round = '', next = null, finish, countKeys = [], asGame = null, replay = false, pass = 1, corrections = false }) {
     // The table being filled in zoomed, the others small; its row grown (2026-12-03: "I like the zoom table with the grow the row").
     const d = h('dialog', { class: 'g-pmenu g-gridd', 'aria-labelledby': 'g-gridd-h' });
     const groups = gridGroups(cards);
@@ -4102,7 +4111,11 @@ export function createUI(ctx) {
       const played = new Set(cards.map((c) => c.key));
       score.textContent = `All ${cards.length} right ✓${missed.size ? ` (${missed.size} after a second try)` : ''}`;
       gameSound('done');
-      if (!replay) {
+      if (corrections) {
+        // As the wheel's corrections round: typed right twice running and a form leaves the list (misses.js).
+        try { noteRound(cards, missed, { typed: true }); } catch { /* the misses list is a convenience */ }
+        notePractised(['forms:']);
+      } else if (!replay) {
         try { finish?.({ firstMiss: new Set(missed), shown: new Set(), typed: true, played, partial: false }); } catch (err) { console.warn('[grammar] the tables were not counted', err?.message || err); }
         notePractised(countKeys);
         notePractised(countKeys.map((k) => `typed:${k}`));
@@ -4164,12 +4177,12 @@ export function createUI(ctx) {
           howBtn);
         return h('tr', {}, h('th', { scope: 'row', class: 'g-syn__lab', text: label }), h('td', { class: 'g-syn__cell' }, info, inp, ' ', mark, helpBox));
       })));
-    const byWord = words.map((e) => ({ e, gs: groups.filter((g) => g.who === `${e.h}|${e.pos}`) })).filter((x) => x.gs.length);
+    const byWord = words.map((e) => ({ e, gs: groups.filter((g) => (e.h != null ? g.who === `${e.h}|${e.pos}` : g.entry === e)) })).filter((x) => x.gs.length);
     d.append(
       h('div', { class: 'g-pmenu__top' }, h('p', { class: 'g-kicker', text: replay && pass > 1 ? `Replay · again (${pass}): only the ${cards.length} still missed` : round || 'Fill in the table' }), btn('×', { 'aria-label': 'Close', onclick: close }, 'g-pop__close g-pmenu__close')),
       h('h2', { id: 'g-gridd-h', class: 'g-pmenu__h', text: sk.title }),
-      h('p', { class: 'g-quiet', text: replay ? 'The forms you missed today. Type each one; those still missed come back at once until each is right first try.' : 'Type each form; Enter checks it and goes on down the table. Above the box you are on: the form in full, its English and the word, and ? for how it is made. A wrong one shows the form: type it in to go on. The ones missed come back in today\'s Replay, after the new lessons.' }),
-      asGame ? h('p', { class: 'g-acts' }, btn(playLabel('Play as game instead'), { onclick: () => { close(); asGame(); } }, 'btn btn--quiet')) : null,
+      h('p', { class: 'g-quiet', text: corrections ? 'Forms you got wrong before. Type each one; Enter checks it and goes on. Typed right twice running (two days), a form leaves the list.' : replay ? 'The forms you missed today. Type each one; those still missed come back at once until each is right first try.' : 'Type each form; Enter checks it and goes on down the table. Above the box you are on: the form in full, its English and the word, and ? for how it is made. A wrong one shows the form: type it in to go on. The ones missed come back in today\'s Replay, after the new lessons.' }),
+      ...(asGame ? [h('p', { class: 'g-acts' }, btn(playLabel('Play as game instead'), { onclick: () => { close(); asGame(); } }, 'btn btn--quiet'))] : []),
       ...byWord.map(({ e, gs }) => h('section', { class: 'g-gridd__word' },
         h('h3', { class: 'g-h3' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
         h('div', { class: 'g-syn__grids' }, gs.map(table)))),

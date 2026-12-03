@@ -71,7 +71,7 @@ game" buttons.
   wheel, switched on the plan card ("Tables: ✍ Fill in the tables / 🎡 Game wheel").
 - Filling in: learning a skill, its forms, the review rounds, the weakest table and a starred one open as plain tables
   to type in (`playSkillGrid`, ui.js), down each table in order, with ▶ Play as game a button away. A review round
-  shows at most two words. The corrections (single forms) stay on the wheel.
+  shows at most two words. The corrections too: the forms got wrong, a small table per word and tense (v224).
 - The table being filled in is zoomed (the others small and faded), and in it the row being typed in grows, with the
   form in full, its English and the word's dictionary line above the box (the learner's choice, 3 December).
 - A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
