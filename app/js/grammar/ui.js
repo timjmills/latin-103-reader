@@ -4111,28 +4111,31 @@ export function createUI(ctx) {
       const played = new Set(cards.map((c) => c.key));
       score.textContent = `All ${cards.length} right ✓${missed.size ? ` (${missed.size} after a second try)` : ''}`;
       gameSound('done');
-      if (corrections) {
+      // The first pass is the one that counts; the passes after it put the misses right.
+      if (pass === 1 && corrections) {
         // As the wheel's corrections round: typed right twice running and a form leaves the list (misses.js).
         try { noteRound(cards, missed, { typed: true }); } catch { /* the misses list is a convenience */ }
         notePractised(['forms:']);
-      } else if (!replay) {
+      } else if (pass === 1 && !replay) {
         try { finish?.({ firstMiss: new Set(missed), shown: new Set(), typed: true, played, partial: false }); } catch (err) { console.warn('[grammar] the tables were not counted', err?.message || err); }
         notePractised(countKeys);
         notePractised(countKeys.map((k) => `typed:${k}`));
-        // The misses wait for the Replay at the end of today's new lessons.
-        if (missed.size) { gridMissesAdd(cards.filter((c) => missed.has(c.key))); score.textContent += ` · the ${missed.size} missed come back in today's Replay, after the new lessons`; }
-      } else {
-        // In the Replay: right first try leaves the list; the rest come back at once, and join tomorrow's corrections.
+        // The misses also come back in the Replay at the end of today's new lessons.
+        if (missed.size) gridMissesAdd(cards.filter((c) => missed.has(c.key)));
+      } else if (replay) {
+        // In the Replay: right first try leaves the list; those still missed join tomorrow's corrections.
         gridMissesWrite(gridMissesRead().filter((x) => missed.has(x.key) || !cards.some((c) => c.key === x.key)));
-        if (missed.size) {
-          try { noteRound(cards.filter((c) => missed.has(c.key)), missed, { typed: true }); } catch { /* the misses list is a convenience */ }
-          const redo = cards.filter((c) => missed.has(c.key));
-          onward.replaceChildren(h('p', { class: 'g-quiet', role: 'status', text: `Now the ${redo.length} still missed, once more…` }));
-          setTimeout(() => { if (!d.open) return; close(); playSkillGrid({ sk, words, cards: redo, round, next, replay: true, pass: pass + 1 }); }, 1400);
-          return;
-        }
-        notePractised(['replay:']);
+        if (missed.size) { try { noteRound(cards.filter((c) => missed.has(c.key)), missed, { typed: true }); } catch { /* the misses list is a convenience */ } }
       }
+      // Every round (2026-12-03: "any errors must be replayed and corrected before going forward in any round"): the
+      // forms missed come back at once, only those, until a pass with none wrong; only then the way on.
+      if (missed.size) {
+        const redo = cards.filter((c) => missed.has(c.key));
+        onward.replaceChildren(h('p', { class: 'g-quiet', role: 'status', text: `Now the ${redo.length} missed, once more, before going on…` }));
+        setTimeout(() => { if (!d.open) return; close(); playSkillGrid({ sk, words, cards: redo, round, next, replay, corrections, pass: pass + 1 }); }, 1400);
+        return;
+      }
+      if (replay) notePractised(['replay:']);
       onward.replaceChildren(next ? btn(`✓ Done · ${next.label}`, { onclick: () => { close(); next.fn(); } }, 'btn btn--primary g-play')
         : btn('✓ Done', { onclick: () => { close(); render('today'); } }, 'btn btn--primary g-play'));
       setTimeout(() => onward.querySelector('.btn')?.focus(), 0);
@@ -4179,9 +4182,9 @@ export function createUI(ctx) {
       })));
     const byWord = words.map((e) => ({ e, gs: groups.filter((g) => (e.h != null ? g.who === `${e.h}|${e.pos}` : g.entry === e)) })).filter((x) => x.gs.length);
     d.append(
-      h('div', { class: 'g-pmenu__top' }, h('p', { class: 'g-kicker', text: replay && pass > 1 ? `Replay · again (${pass}): only the ${cards.length} still missed` : round || 'Fill in the table' }), btn('×', { 'aria-label': 'Close', onclick: close }, 'g-pop__close g-pmenu__close')),
+      h('div', { class: 'g-pmenu__top' }, h('p', { class: 'g-kicker', text: pass > 1 ? `Again (${pass}): only the ${cards.length} missed, before going on` : round || 'Fill in the table' }), btn('×', { 'aria-label': 'Close', onclick: close }, 'g-pop__close g-pmenu__close')),
       h('h2', { id: 'g-gridd-h', class: 'g-pmenu__h', text: sk.title }),
-      h('p', { class: 'g-quiet', text: corrections ? 'Forms you got wrong before. Type each one; Enter checks it and goes on. Typed right twice running (two days), a form leaves the list.' : replay ? 'The forms you missed today. Type each one; those still missed come back at once until each is right first try.' : 'Type each form; Enter checks it and goes on down the table. Above the box you are on: the form in full, its English and the word, and ? for how it is made. A wrong one shows the form: type it in to go on. The ones missed come back in today\'s Replay, after the new lessons.' }),
+      h('p', { class: 'g-quiet', text: corrections ? 'Forms you got wrong before. Type each one; Enter checks it and goes on. Any missed come back at once until all are right. Typed right twice running (two days), a form leaves the list.' : replay ? 'The forms you missed today. Type each one; those still missed come back at once until each is right first try.' : 'Type each form; Enter checks it and goes on down the table. Above the box you are on: the form in full, its English and the word, and ? for how it is made. A wrong one shows the form: type it in to go on. The ones missed come back at once, until all are right, and again in today\'s Replay after the new lessons.' }),
       ...(asGame ? [h('p', { class: 'g-acts' }, btn(playLabel('Play as game instead'), { onclick: () => { close(); asGame(); } }, 'btn btn--quiet'))] : []),
       ...byWord.map(({ e, gs }) => h('section', { class: 'g-gridd__word' },
         h('h3', { class: 'g-h3' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),

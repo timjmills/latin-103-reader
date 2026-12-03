@@ -76,6 +76,8 @@ game" buttons.
   form in full, its English and the word's dictionary line above the box (the learner's choice, 3 December).
 - A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
 - Done: every box typed right; a wrong one shows the form, typed in to go on. That pass counts for the plan.
+- **In every round** (lessons, its forms, review, corrections, the Replay), the forms missed come back at once, only
+  those, until a pass with none wrong; only then does the plan go on (the learner, 3 December).
 - **Replay** (phase 2, at the end of the day's new lessons): the forms missed on the first try in the day's tables,
   kept for the day, as tables of just them. Those still missed come back at once until each is typed right first try
   once; those also go to tomorrow's corrections. A Replay step joins a run under way after the new lessons left.
