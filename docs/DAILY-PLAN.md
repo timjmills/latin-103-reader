@@ -112,3 +112,9 @@ game" buttons.
 
 ## Publishing
 - Publish to the live site (`main` + `gh-pages`) only when the learner says "push" or "publish".
+
+## Phones and suus (v231, 3 Dec 2026)
+
+- On a phone the fill-in tables use the whole screen. The box being typed in fills the row in large type (about 2rem).
+- Centring the box now scrolls only the dialog, never the page under it.
+- suus is shown as "his/her/their own" in every form: a plural ending counts the things owned, not the owners.

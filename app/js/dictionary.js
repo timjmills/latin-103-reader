@@ -1060,7 +1060,10 @@ export function cellMeaning(entry, key) {
   const pos = entry.pos;
   // An adjective's meaning line is its gloss whatever the case; in a table the case frame is the point.
   if ((pos === 'ADJ' || pos === 'NUM') && p.case && !p.mood) {
-    const short = headWord(entry.senses?.[0] || '') || entry.h;
+    // suus is "his / her / its / their own" in every form: a plural ending (suīs) counts the things owned, not the
+    // owners, so the owner is whoever the subject is (2026-12-03: "because it's plural would it not be their own?").
+    const short = (entry.h === 'suus' || /^suus\b/.test(entry.lemma || '')) ? 'his/her/their own'
+      : headWord(entry.senses?.[0] || '') || entry.h;
     const word = p.degree === 'comp' ? `more ${short}` : p.degree === 'super' ? `most ${short}` : short;
     return caseMeaning(p.case, word, '');
   }

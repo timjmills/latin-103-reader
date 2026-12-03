@@ -14,7 +14,7 @@
  * every publish, so neither the HTTP cache nor a conditional request can tell what really changed.
  */
 
-const CACHE_VERSION = 'v230';
+const CACHE_VERSION = 'v231';
 const SHELL = `latin103-shell-${CACHE_VERSION}`;
 const RUNTIME = `latin103-runtime-${CACHE_VERSION}`;
 const HASH_KEY = './__sw-hashes.json';   // each cache keeps the fingerprints it was filled under
@@ -23,7 +23,7 @@ const HASH_KEY = './__sw-hashes.json';   // each cache keeps the fingerprints it
 const HASHES = {
   "./config.js": '5b318cbb2946',
   "./css/chapters.css": '206defce241f',
-  "./css/grammar.css": '9efefd36b10a',
+  "./css/grammar.css": '85957db5699c',
   "./css/panels.css": '2dfba6602a43',
   "./css/print.css": '39f46272c8da',
   "./css/progress.css": '1ff841ef71a4',
@@ -350,7 +350,7 @@ const HASHES = {
   "./js/auth.js": '22086691f460',
   "./js/chapters.js": '58df66c43383',
   "./js/db.js": '3d843cf179aa',
-  "./js/dictionary.js": '9ca7bae28430',
+  "./js/dictionary.js": '510e10968d91',
   "./js/game.js": 'a936236a51ab',
   "./js/grammar/actions.js": '2a29e9421251',
   "./js/grammar/applies.js": 'c6029e34b6b4',
@@ -373,7 +373,7 @@ const HASHES = {
   "./js/grammar/stats.js": 'd9a79ab7bd5b',
   "./js/grammar/store-grammar.js": '657eef1eb316',
   "./js/grammar/today.js": '88110a22383f',
-  "./js/grammar/ui.js": '148fec3b3a0b',
+  "./js/grammar/ui.js": '6c4eb5405a5e',
   "./js/grammar/voices.js": '79e178e05437',
   "./js/hovergloss.js": 'db78916cb67b',
   "./js/main.js": 'e1e85b24a172',
