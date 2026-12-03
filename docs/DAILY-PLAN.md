@@ -75,6 +75,10 @@ game" buttons.
 - The table being filled in is zoomed (the others small and faded), and in it the row being typed in grows, with the
   form in full, its English and the word's dictionary line above the box (the learner's choice, 3 December).
 - A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
+- Above the box being typed in, the form's conjugation or declension is named too.
+- The wheel game has **✍ Fill in the table**: it goes on with the forms not yet right as the focused table, and turns
+  the plan's way to tables. Build a drill and a game card's Tense / All open the same focused table, with ▶ Play as
+  game (in order) and back.
 - Done: every box typed right; a wrong one shows the form, typed in to go on. That pass counts for the plan.
 - **In every round** (lessons, its forms, review, corrections, the Replay), the forms missed come back at once, only
   those, until a pass with none wrong; only then does the plan go on (the learner, 3 December).
