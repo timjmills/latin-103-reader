@@ -2727,7 +2727,7 @@ export function createUI(ctx) {
       countKey: 'forms:',
       onDone: (x) => noteReplay(x),
       toGrid: (left) => { switchToGrid(); playMisses({ next, round, only: left }); },
-      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun(), askMode: !!todayRun() } : {}) });
+      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun() } : {}) });
   }
   /*
    * **The review as a game, in rounds** (2026-10-28: "for today's practice I should be able to complete it all in game
@@ -2802,7 +2802,7 @@ export function createUI(ctx) {
       tables: completedTables(cards), context: inContext(parts.map((p) => p.sk.id)),
       countKey: (played) => parts.filter((p) => mine(p, played).size).map((p) => `tablepart:${p.sk.id}`),
       toGrid: () => { switchToGrid(); if (!playReviewItem(ids.length === 1 ? ids[0] : ids, { next: next ?? { fn: () => render('today'), label: 'Back to the plan' }, round, skip: next?.fn ?? (() => render('today')) })) render('today'); },
-      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun(), askMode: !!todayRun() } : {}),
+      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun() } : {}),
       onDone: ({ firstMiss = new Set(), shown = new Set(), typed = false, played = null, partial = false } = {}) => {
         noteReplay({ firstMiss, typed, partial });
         if (!typed || partial) return;
@@ -4341,9 +4341,9 @@ export function createUI(ctx) {
       : { kind: '', parts: '', type: sk.title, steps: [...(appliesTo(sk.paradigms) ? [{ head: 'For', text: `${appliesTo(sk.paradigms)}.` }] : []), ...(how?.steps ?? [])] };
     const list = (table ? ofTable : all).filter((e) => counts.has(`${e.h}|${e.pos}`) || table).map((e) => ({ id: `${e.h}|${e.pos}`, section: table ? `${tableName(table)} · words` : 'Words', col: headOf(e), n: counts.get(`${e.h}|${e.pos}`) ?? 0 }));
     playTable({ title: `${round ? `${round} · ` : ''}${words.length > 1 ? `${sk.title}: ${review ? 'one word of each table' : 'every word'}` : review ? `${sk.title}: ${String(words[0].lemma ?? words[0].h)}` : String(words[0].lemma ?? words[0].h)}`,
-      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun(), askMode: !!todayRun() } : {}),
+      ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun() } : {}),
       subtitle: `${sk.title}: ${testedLine(cards)}`,
-      items: cards, rule: rule.steps?.length ? rule : null, ruleFirst: true,
+      items: cards, rule: rule.steps?.length ? rule : null, ruleFirst: !todayRun(),   // in the plan, straight to play (2026-12-03: "no need to push any buttons"); the 📖 still opens it
       how: (it) => { const r = ruleOf(it.entry); try { return r && it.form ? formRule(r, it.form) : r; } catch { return r; } },
       // Other words keep the plan's way on (2026-11-13: it "does not move to the next word … not progressing").
       charts: list.length > 1 ? { list, on: words.map((e) => `${e.h}|${e.pos}`), play: (ids) => playSkillTables(id, { chapter: n, only: ids, table, next, round, cap }), noun: 'word' } : null,
