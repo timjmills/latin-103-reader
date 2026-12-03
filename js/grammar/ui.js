@@ -4190,7 +4190,16 @@ export function createUI(ctx) {
         inp.addEventListener('change', check);
         // The table follows the box being typed in (2026-12-03: "scroll with the table so you don't need to press down, also
         // scroll over if needed so the active cell is centred"): once the zoom has grown it, the box is brought to the centre.
-        inp.addEventListener('focus', () => { setTimeout(() => { if (document.activeElement === inp) inp.scrollIntoView({ block: 'center', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 180); });
+        // Only the dialog scrolls, never the page under it (on a phone that slid the dialog half off the screen).
+        inp.addEventListener('focus', () => { setTimeout(() => {
+          if (document.activeElement !== inp) return;
+          const box = inp.closest('dialog') || inp.closest('.g-syn__grids')?.parentElement;
+          if (!box) return;
+          const ir = inp.getBoundingClientRect(), br = box.getBoundingClientRect();
+          box.scrollTo({ top: box.scrollTop + (ir.top + ir.height / 2) - (br.top + br.height / 2),
+            left: box.scrollLeft + (ir.left + ir.width / 2) - (br.left + br.width / 2),
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }, 180); });
         // Right as typed: on to the next box at once, no Enter needed (2026-12-03: "if it's correct automatically go to the
         // next line in the focus tables"). A wrong one still waits for Enter.
         inp.addEventListener('input', () => { if (!ok && inp.value.trim() && cellRight(inp.value, item.answers)) check(); });
