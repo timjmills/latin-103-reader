@@ -2001,7 +2001,11 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
   .g-gridd .g-syn td { padding-inline: .35rem; }
   .g-gridd .g-syn:not(:focus-within) .g-syn__in { width: 100%; }
   .g-gridd .g-syn tr:focus-within .g-syn__in { width: 100%; max-width: none; min-height: 3.8rem; font-size: 2.1rem; padding: .55rem .7rem; }
-  .g-gridd .g-syn tr:focus-within .g-syn__info { font-size: 1rem; }
+  .g-gridd .g-syn tr:focus-within .g-syn__info { font-size: 1.2rem; gap: .25rem .7rem; margin-bottom: .45rem; line-height: 1.35; }
+  .g-gridd .g-syn tr:focus-within .g-syn__iname { font-size: 1.3rem; }
+  .g-gridd .g-syn tr:focus-within .g-syn__itype { font-size: 1rem; padding: .1rem .55rem; }
+  .g-gridd .g-syn tr:focus-within .g-syn__how { width: 2.2rem; height: 2.2rem; font-size: 1.15rem; }
+  .g-gridd .g-syn tr:focus-within .g-syn__help { font-size: 1.05rem; }
 }
 @media (prefers-reduced-motion: reduce) { .g-gridd .g-syn tr, .g-gridd .g-syn__in, .g-gridd .g-syn { transition: none; } }
 /* ? How it's made, on the row being typed in (2026-12-03). */

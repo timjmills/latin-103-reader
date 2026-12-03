@@ -117,4 +117,5 @@ game" buttons.
 
 - On a phone the fill-in tables use the whole screen. The box being typed in fills the row in large type (about 2rem).
 - Centring the box now scrolls only the dialog, never the page under it.
+- v232: the line above the box (form name, English, conjugation, principal parts, ?) is larger on phones too.
 - suus is shown as "his/her/their own" in every form: a plural ending counts the things owned, not the owners.
