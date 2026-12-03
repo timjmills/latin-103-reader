@@ -4188,6 +4188,9 @@ export function createUI(ctx) {
         };
         inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
         inp.addEventListener('change', check);
+        // The table follows the box being typed in (2026-12-03: "scroll with the table so you don't need to press down, also
+        // scroll over if needed so the active cell is centred"): once the zoom has grown it, the box is brought to the centre.
+        inp.addEventListener('focus', () => { setTimeout(() => { if (document.activeElement === inp) inp.scrollIntoView({ block: 'center', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 180); });
         // Right as typed: on to the next box at once, no Enter needed (2026-12-03: "if it's correct automatically go to the
         // next line in the focus tables"). A wrong one still waits for Enter.
         inp.addEventListener('input', () => { if (!ok && inp.value.trim() && cellRight(inp.value, item.answers)) check(); });

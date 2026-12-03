@@ -77,6 +77,7 @@ game" buttons.
 - A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
 - Above the box being typed in, the form's conjugation or declension is named too.
 - A form typed right moves on to the next box by itself; Enter checks a wrong one.
+- The table scrolls with you: the box being typed in is kept in the middle of the screen (down, and across when wider).
 - Everything goes on by itself (3 December): a finished table or wheel round starts what comes next after a short
   count, and the "How the day is going" page goes on to the next step, until the planned day is done. "Stay here"
   stops the count.
