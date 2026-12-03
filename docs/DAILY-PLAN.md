@@ -66,6 +66,27 @@ game" buttons.
 - A skill of one word's table alone (nōlī + infinitive on nōlō, the indirect question on quis) is left out.
 - A round of more than one word takes a share of each, mixed up, not every form of every word in turn.
 
+## Tables to fill in, or the wheel (December 2026)
+- The plan's way with tables is kept in the plan's settings (`way`): **fill in the tables** (the default) or the game
+  wheel, switched on the plan card ("Tables: ✍ Fill in the tables / 🎡 Game wheel").
+- Filling in: learning a skill, its forms, the review rounds, the weakest table and a starred one open as plain tables
+  to type in (`playSkillGrid`, ui.js), down each table in order, with ▶ Play as game a button away. A review round
+  shows at most two words. The corrections (single forms) stay on the wheel.
+- The table being filled in is zoomed (the others small and faded), and in it the row being typed in grows, with the
+  form in full, its English and the word's dictionary line above the box (the learner's choice, 3 December).
+- A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
+- Done: every box typed right; a wrong one shows the form, typed in to go on. That pass counts for the plan.
+- **Replay** (phase 2, at the end of the day's new lessons): the forms missed on the first try in the day's tables,
+  kept for the day, as tables of just them. Those still missed come back at once until each is typed right first try
+  once; those also go to tomorrow's corrections. A Replay step joins a run under way after the new lessons left.
+
+## The plan from 3 December 2026
+- The plan started again on 3 December: what was learnt then is its start, and the skills left are spread over the
+  study days to **11 December** (`learnBy`); 12–16 December are for mastering them. "Start the plan again from today"
+  (Change the plan) does the same at any time.
+- The plan card lists the skills still to master: those to learn, each with its day, then those learnt and not yet
+  mastered. The plan to the exam shows each future day's skills to learn.
+
 ## Round size
 - A game round has **at most 7 cards** (`ROUND`, game.js). A longer table is split into more rounds, and in the
   plan the next round starts by itself. Corrections run 7 forms a round; a review round holds 7 forms.
