@@ -228,7 +228,7 @@ export const harderThan = (mode, shuffle = false) => stepThan(mode, shuffle, 1);
 export const playWay = () => { const mode = modeOf(read('mode', 'type')); const shuffle = mode === 'type' && !!read('shuffle', false); return { mode, shuffle, label: ladderLabel(mode, shuffle) }; };
 export function setPlayWay({ mode, shuffle = false }) { write('mode', modeOf(mode)); write('shuffle', !!shuffle); }
 
-export function playTable({ title = '', subtitle = '', items = [], id = null, onNext = null, nextLabel = 'Next word →', onClose = null, rule = null, ruleFirst = true, charts = null, how = null, onDone = null, countKey = null, continueLabel = null, suggest = null, settings = null, study = null, tables = null, round = 0, context = null, untilRight = false, askMode = false } = {}) {
+export function playTable({ title = '', subtitle = '', items = [], id = null, onNext = null, nextLabel = 'Next word →', onClose = null, rule = null, ruleFirst = true, charts = null, how = null, onDone = null, countKey = null, continueLabel = null, suggest = null, settings = null, study = null, tables = null, round = 0, context = null, untilRight = false, askMode = false, toGrid = null } = {}) {
   // In order, a column at a time (2026-10-23: "unless it's on shuffle have all the active first then all the passive"):
   // each group's forms together, the groups in the order they first come, the forms in each as given.
   // Rounds of at most ROUND forms (2026-10-27: "rounds each with 16 words at most, because practising all these words
@@ -401,6 +401,14 @@ export function playTable({ title = '', subtitle = '', items = [], id = null, on
   const studyGo = () => { close(true); study.go(); };
   const studyBtn = study && !rule ? el('button', { type: 'button', class: 'gm__tool gm__text gm__studybtn', title: study.title ?? 'Open this in lesson mode', onclick: studyGo }, study.label ?? '📖 Study it') : null;
   const closeBtn = el('button', { type: 'button', class: 'gm__tool gm__close', 'aria-label': 'Leave the game', title: 'Leave (Esc)', onclick: () => close() }, '✕');
+  // ✍ The same forms as a table to fill in, going on from here (2026-12-03: "a button to change from game wheel mode to
+  // the focused table mode and continue play"): what is not yet right, this round and the rounds after it.
+  const gridBtn = toGrid ? el('button', { type: 'button', class: 'gm__tool gm__text gm__gridbtn', title: 'Go on as a table to fill in', onclick: () => {
+    const right = new Set(rows.filter((r) => r.li.dataset.state === 'right').map((r) => r.x.key));
+    const left = rounds.slice(roundAt).flat().filter((x) => !right.has(x.key));
+    close(true);
+    toGrid(left.length ? left : base);
+  } }, '✍ Fill in the table') : null;
   const live = el('p', { class: 'visually-hidden', 'aria-live': 'polite' });
   const track = el('ol', { class: 'gm__track', 'aria-label': 'Forms' });
   const input = el('input', { type: 'text', class: 'gm__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Your answer: the whole word, or just its ending' });
@@ -430,7 +438,7 @@ export function playTable({ title = '', subtitle = '', items = [], id = null, on
     el('header', { class: 'gm__bar' },
       titlesNode(),
       el('div', { class: 'gm__stats' }, progress, streakEl, scoreEl, clock, activeTimer(), (() => { try { return statProvider?.() ?? null; } catch { return null; } })()),
-      el('div', { class: 'gm__side' }, el('div', { class: 'gm__tools' }, studyBtn, reviewBtn, chartsBtn, ruleBtn, easierBtn, modeBtn, harderBtn, closeBtn), ppBar),
+      el('div', { class: 'gm__side' }, el('div', { class: 'gm__tools' }, studyBtn, reviewBtn, chartsBtn, ruleBtn, easierBtn, modeBtn, harderBtn, gridBtn, closeBtn), ppBar),
       meter),
     stage, built, planAside, live);
   paintPlan();
@@ -1135,7 +1143,7 @@ export function playTable({ title = '', subtitle = '', items = [], id = null, on
     if (id && isBest) { best = { score, secs, at: new Date().toISOString() }; write(`best.${id}`, best); }
     if (id) write(`misses.${id}`, misses.map((x) => x.key));
     const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    const again = (its, sub, gid, r = 0) => () => { close(true); playTable({ title, subtitle: sub, items: its, id: gid, onNext, nextLabel, onClose, rule, ruleFirst: false, charts, how, countKey, continueLabel, suggest, onDone, settings, study, tables, context, untilRight, round: r }); };
+    const again = (its, sub, gid, r = 0) => () => { close(true); playTable({ title, subtitle: sub, items: its, id: gid, onNext, nextLabel, onClose, rule, ruleFirst: false, charts, how, countKey, continueLabel, suggest, onDone, settings, study, tables, context, untilRight, toGrid: its === items ? toGrid : null, round: r }); };
     // This round, played again: every form handed in, at this round.
     const thisRound = () => again(items, subtitle, id, roundAt);
     const nextRound = !lastRound ? el('button', { type: 'button', class: 'btn btn--primary gm__nextround', onclick: again(items, subtitle, id, roundAt + 1) }, `Next round → (${roundAt + 2} of ${rounds.length}: ${rounds[roundAt + 1].length} forms)`) : null;

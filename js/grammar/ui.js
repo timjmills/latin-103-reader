@@ -2695,7 +2695,7 @@ export function createUI(ctx) {
     const r = cardHowMemo.get(k);
     try { return r && c.form ? formRule(r, c.form) : r; } catch { return r; }
   }
-  function playMisses({ next = null, round = '' } = {}) {
+  function playMisses({ next = null, round = '', only = null } = {}) {
     // Everything got wrong today and yesterday, and all due back (missedToReview); in rounds of 16 when it is more.
     const recent = missedToReview();
     // Each card with its word's dictionary line, so the game shows the principal parts (2026-11-03): kept with the miss,
@@ -2716,7 +2716,7 @@ export function createUI(ctx) {
     // Fill in the tables (2026-12-03: "when I have it in fill in the tables and press carry on … it still goes to the
     // game wheel"): the corrections too, each word's forms as its own small tables.
     if (gridOn()) {
-      const cards = list.map((c) => ({ ...c, entry: c.entry ?? { lemma: c.lemma ?? '' }, row: c.row ?? c.cue ?? '' }));
+      const cards = (only ?? list).map((c) => ({ ...c, entry: c.entry ?? { lemma: c.lemma ?? '' }, row: c.row ?? c.cue ?? '' }));
       const words = [];
       for (const c of cards) if (!words.some((e) => e === c.entry || (e.h != null && e.h === c.entry.h && e.pos === c.entry.pos))) words.push(c.entry);
       playSkillGrid({ sk: { title: round ? `${round} · Forms you got wrong` : 'Forms you got wrong' }, words, cards, round: `Corrections · ${cards.length} form${cards.length === 1 ? '' : 's'}: typed right twice running and they leave`, next, corrections: true });
@@ -2726,6 +2726,7 @@ export function createUI(ctx) {
     playTable({ title: round ? `${round} · Forms you got wrong` : 'Forms you got wrong', how: howForCard, subtitle: `${list.length} form${list.length === 1 ? '' : 's'}: today's, yesterday's and those due back. Typed right twice running and they leave the list`, items: list, rule: null, ruleFirst: false,
       countKey: 'forms:',
       onDone: (x) => noteReplay(x),
+      toGrid: (left) => { switchToGrid(); playMisses({ next, round, only: left }); },
       ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun(), askMode: !!todayRun() } : {}) });
   }
   /*
@@ -2800,6 +2801,7 @@ export function createUI(ctx) {
     playTable({ title: `${round ? `${round} · ` : ''}Mixed: ${parts.map((p) => p.sk.title).join(' + ')}`, how: howForCard, subtitle: testedLine(cards), items: cards, rule: null, ruleFirst: false,
       tables: completedTables(cards), context: inContext(parts.map((p) => p.sk.id)),
       countKey: (played) => parts.filter((p) => mine(p, played).size).map((p) => `tablepart:${p.sk.id}`),
+      toGrid: () => { switchToGrid(); if (!playReviewItem(ids.length === 1 ? ids[0] : ids, { next: next ?? { fn: () => render('today'), label: 'Back to the plan' }, round, skip: next?.fn ?? (() => render('today')) })) render('today'); },
       ...(next ? { onNext: next.fn, nextLabel: next.label, untilRight: !!todayRun(), askMode: !!todayRun() } : {}),
       onDone: ({ firstMiss = new Set(), shown = new Set(), typed = false, played = null, partial = false } = {}) => {
         noteReplay({ firstMiss, typed, partial });
@@ -4028,6 +4030,8 @@ export function createUI(ctx) {
    */
   const planWay = () => (planOf().way === 'wheel' ? 'wheel' : 'grid');
   const gridOn = () => planWay() === 'grid';
+  /** ✍ in the wheel game: from now on the plan fills in tables (2026-12-03: "a button to change from game wheel mode to the focused table mode and continue play"). */
+  const switchToGrid = () => { if (!gridOn()) { ctx.savePrefs?.({ plan: { ...planOf(), way: 'grid' } }); ctx.say?.('Fill in the tables: the plan goes on as tables. The switch is on the plan card.'); } };
   const GRID_TENSE = { pres: 'Present', impf: 'Imperfect', fut: 'Future', perf: 'Perfect', plupf: 'Pluperfect', futperf: 'Future perfect' };
   const GRID_PERSON = { '1sg': 'Ego', '2sg': 'Tū', '3sg': 'Ille', '1pl': 'Nōs', '2pl': 'Vōs', '3pl': 'Illī' };
   const GRID_CASE = { nom: 'Nom', gen: 'Gen', dat: 'Dat', acc: 'Acc', abl: 'Abl', voc: 'Voc', loc: 'Loc' };
@@ -4094,10 +4098,12 @@ export function createUI(ctx) {
     for (const c of cards) if (!words.some((e) => e.h === c.entry.h && e.pos === c.entry.pos)) words.push(c.entry);
     playSkillGrid({ sk: { title: 'Replay: the forms you missed today' }, words, cards, round: `Replay · ${cards.length} form${cards.length === 1 ? '' : 's'}`, next, replay: true });
   }
-  function playSkillGrid({ sk, words, cards, round = '', next = null, finish, countKeys = [], asGame = null, replay = false, pass = 1, corrections = false }) {
+  function playSkillGrid({ sk, words, cards, round = '', next = null, finish, countKeys = [], asGame = null, replay = false, pass = 1, corrections = false, groups: given = null }) {
     // The table being filled in zoomed, the others small; its row grown (2026-12-03: "I like the zoom table with the grow the row").
     const d = h('dialog', { class: 'g-pmenu g-gridd', 'aria-labelledby': 'g-gridd-h' });
-    const groups = gridGroups(cards);
+    // A caller's own tables (a synopsis: one column through the tenses), else the cards' own; a pass after the first is
+    // only the forms missed, in their own small tables.
+    const groups = given && pass === 1 ? given : gridGroups(cards);
     const missed = new Set();
     const boxes = [];
     let right = 0;
@@ -4176,6 +4182,8 @@ export function createUI(ctx) {
         const info = h('div', { class: 'g-syn__info', 'aria-hidden': 'true' },
           h('span', { class: 'g-syn__iname', text: gridFormName(item, g.title) }),
           en ? h('span', { class: 'g-syn__ien', text: `“${en}”` }) : null,
+          // Its conjugation or declension (2026-12-03: "they should tell the conjugation or the declension").
+          ((t) => (t ? h('span', { class: 'g-syn__itype', text: t }) : null))((() => { try { return item.entry?.h ? typeOf(item.entry)?.name ?? '' : ''; } catch { return ''; } })()),
           h('span', { class: 'g-syn__ipp', lang: 'la', text: String(item.entry?.lemma ?? item.entry?.h ?? '') }),
           howBtn);
         return h('tr', {}, h('th', { scope: 'row', class: 'g-syn__lab', text: label }), h('td', { class: 'g-syn__cell' }, info, inp, ' ', mark, helpBox));
@@ -4326,6 +4334,13 @@ export function createUI(ctx) {
       // Other words keep the plan's way on (2026-11-13: it "does not move to the next word … not progressing").
       charts: list.length > 1 ? { list, on: words.map((e) => `${e.h}|${e.pos}`), play: (ids) => playSkillTables(id, { chapter: n, only: ids, table, next, round, cap }), noun: 'word' } : null,
       countKey: (played) => [...credit.map((x) => `tablepart:${x}`), ...words.filter((e) => cards.some((c) => c.entry === e && played.has(c.key))).map((e) => tableKey(e)).filter(Boolean)],
+      toGrid: (left) => {
+        switchToGrid();
+        const ws = words.filter((e) => left.some((c) => c.entry === e));
+        playSkillGrid({ sk, words: ws, cards: left, round, next, finish: finishFor(ws),
+          countKeys: [...credit.map((x) => `tablepart:${x}`), ...ws.map((e) => tableKey(e)).filter(Boolean)],
+          asGame: () => playSkillTables(id, { chapter, only, table, tables, pick, review, next, round, cap, grid: false }) });
+      },
       suggest: gameWays({ skill: id }),
       settings: gameSettings({ table, skill: id, word: words.length === 1 ? words[0].h : null }),
       context: inContext([id]),
@@ -6592,45 +6607,31 @@ export function createUI(ctx) {
       try { if (!gameCredit(focusSk, [e], info)) tableGameDone(focusSk, e)(info); } catch (err) { console.warn('[grammar] the drill was not counted', err?.message || err); }
       notePractised([`tablepart:${focusSk.id}`]);
     };
-    const drawGrids = (e, groups, lede) => {
+    // The focused table (2026-12-03: "when you practise the tense and all this should go to that focused table mode …
+    // and also could be played in order in the wheel form as well"): the drill's grids open as the plan's tables do —
+    // the table being filled in zoomed, its row grown, ? for how a form is made, the misses again before going on; ▶
+    // Play as game runs the same forms on the wheel, in order, and its ✍ comes back to the table.
+    const drawGrids = (e, groups, lede, kicker = 'Your drill') => {
       const items = groups.flatMap((g) => g.rows.map((r) => r.item));
-      let right = 0;
-      const missed = new Set();
-      const score = h('p', { class: 'g-quiet g-syn__score', text: `0 of ${items.length} right` });
-      const boxes = [];
-      const grid = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
-        h('tbody', {}, g.rows.map(({ label, item }) => {
-          // The English in the box as a hint (2026-11-26: "the English should be showing where you type, in the white parts").
-          const inp = h('input', { type: 'text', class: 'g-input g-syn__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: item.en || '', 'aria-label': `${label}, ${g.title}${item.en ? ` (${item.en})` : ''}` });
-          const mark = h('span', { class: 'g-syn__mark', 'aria-live': 'polite' });
-          let done = false;
-          const next = () => boxes.find((b) => !b.readOnly && b !== inp)?.focus();
-          const check = () => {
-            if (done || !inp.value.trim()) return;
-            if (cellRight(inp.value, item.answers)) {
-              done = true; right += 1; inp.readOnly = true; inp.classList.add('is-right'); mark.textContent = '✓';
-              score.textContent = `${right} of ${items.length} right`;
-              if (right === items.length) { notePractised([tableKey(e)].filter(Boolean)); score.textContent = `All ${items.length} right ✓`; creditFocus(e, { firstMiss: new Set(missed), shown: new Set(), typed: true, played: new Set(items.map((x) => x.key)) }); }
-              next();
-            } else { missed.add(item.key); inp.classList.add('is-wrong'); mark.textContent = `✗ ${item.answers[0]}`; setTimeout(() => inp.classList.remove('is-wrong'), 900); }
-          };
-          inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
-          inp.addEventListener('change', check);
-          boxes.push(inp);
-          return h('tr', {}, h('th', { scope: 'row', class: 'g-syn__lab', text: label }), h('td', {}, inp, ' ', mark));   // a label, not a word to look up
-        })));
+      const who = `${e.h}|${e.pos}`;
+      const given = groups.map((g) => ({ ...g, who, entry: e }));
+      const onward = () => (plan ? planNextOf(plan) : null) ?? { fn: begin_, label: specific ? 'Again' : 'Next word →' };
+      const finish = (info) => { notePractised([tableKey(e)].filter(Boolean)); creditFocus(e, info); };
+      const title = `${String(e.lemma ?? e.h)}${focusSk ? ` · ${focusSk.title}` : ''}`;
+      const asGame = () => playTable({ title: String(e.lemma ?? e.h), subtitle: focusSk ? `Your drill · ${focusSk.title}` : 'Your drill', items, how: howForCard, countKey: tableKey(e), onNext: onward().fn, nextLabel: onward().label,
+        onDone: (x = {}) => { if (x.typed && !x.partial) creditFocus(e, x); }, toGrid: (left) => open(left) });
+      const open = (cards = items) => playSkillGrid({ sk: { title }, words: [e], cards, groups: cards === items ? given : null, round: kicker, next: onward(), finish, asGame });
       chartBox.replaceChildren(...[
         h('h2', { class: 'g-h2' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
         lede ? h('p', { class: 'g-lede' }, lede) : null,
         h('div', { class: 'g-acts' },
-          btn(playLabel('Play as game'), { onclick: () => playTable({ title: String(e.lemma ?? e.h), subtitle: focusSk ? `Your drill · ${focusSk.title}` : 'Your drill', items, how: howForCard, countKey: tableKey(e), onNext: begin_, nextLabel: 'Next word →', onDone: (x = {}) => { if (x.typed && !x.partial) creditFocus(e, x); } }), 'aria-label': 'Play these forms as a game, in order' }, 'btn btn--primary g-play'),
-          btn(specific ? 'Again' : 'Next word →', { onclick: begin_ }, 'btn')),
-        h('div', { class: 'g-syn__grids' }, groups.map(grid)),
-        score].filter(Boolean));
-      setTimeout(() => boxes[0]?.focus(), 0);
+          btn('✍ Fill in the table', { onclick: () => open() }, 'btn btn--primary g-play'),
+          btn(playLabel('Play as game, in order'), { onclick: asGame, 'aria-label': 'Play these forms as a game, in order' }, 'btn g-play'),
+          btn(specific ? 'Again' : 'Next word →', { onclick: begin_ }, 'btn'))].filter(Boolean));
+      open();
     };
     const drawSynopsis = (e, t, person, items) => drawGrids(e, [{ title: 'Latin', rows: items.map((it) => ({ label: it.col.replace(/ (indicative|subjunctive)/, (m) => (m === ' subjunctive' ? ' subj.' : '')).replace(' active', '').replace(' passive', ' pass.'), item: it })) }],
-      ['Synopsis: ', h('b', { lang: 'la', text: PERSON_NAME[person] }), ` through ${items.length} form${items.length === 1 ? '' : 's'}.`]);
+      ['Synopsis: ', h('b', { lang: 'la', text: PERSON_NAME[person] }), ` through ${items.length} form${items.length === 1 ? '' : 's'}.`], `Synopsis · ${PERSON_NAME[person]} through ${items.length} form${items.length === 1 ? '' : 's'}`);
     const begin_ = () => {
       const only = buildOnly(kind, c);
       let e = null; let t = null;
