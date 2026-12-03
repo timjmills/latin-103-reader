@@ -1960,3 +1960,43 @@ html.g-run-on .g-body { padding-bottom: 8rem; }
 .g-cal__list li.is-done { color: var(--ink-3, #777); text-decoration: line-through; }
 .g-cal__list li.is-done .g-cal__mark { color: #1e8449; text-decoration: none; }
 .g-cal__list li.is-missed .g-cal__mark { color: #c0392b; }
+
+/* The plan's fill-in tables (v223, 2026-12-03): a skill's forms as grids over the page; the plan's Tables / wheel switch. */
+.g-gridd { width: min(56rem, calc(100vw - 1rem)); max-height: calc(100vh - 1rem); }
+.g-gridd__word { margin-top: var(--s-3); }
+.g-gridd__word .g-h3 { margin: 0 0 var(--s-1); }
+.g-gridd__on { margin-top: var(--s-2); }
+@media (max-width: 520px) { .g-gridd { padding: var(--s-3); } .g-gridd .g-syn__in { width: 100%; max-width: 14rem; } }
+.g-plan__way { flex-basis: 100%; align-items: center; margin: var(--s-1) 0 0; }
+.g-plan__master { margin: var(--s-2) 0; font-size: var(--ui-sm); }
+.g-plan__master summary { cursor: pointer; font-weight: 600; }
+.g-plan__h4 { margin: var(--s-2) 0 var(--s-1); font-size: var(--ui-sm); }
+.g-plan__mlist { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
+.g-linkbtn { padding: 0; border: 0; background: none; color: var(--accent, #b5302b); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* The box being typed in (2026-12-03: "merge the two looks: a table, but it makes bigger the cell that you are working
+   on" … "I like the zoom table with the grow the row"): the table being filled in is large and the others small and
+   faded; in it the row being typed in lights up and grows, with the form in full, its English and the word above the box. */
+.g-gridd .g-syn__info { display: none; }
+.g-gridd .g-syn tr:focus-within .g-syn__info { display: flex; flex-wrap: wrap; gap: .1rem .6rem; align-items: baseline; margin-bottom: .3rem; font-size: .9rem; color: var(--ink-2); }
+.g-syn__iname { font-weight: 700; color: var(--ink); }
+.g-syn__ien { font-style: italic; }
+.g-syn__ipp { font-family: var(--face-reading); color: var(--ink-3, #777); }
+.g-gridd .g-syn tr, .g-gridd .g-syn__in, .g-gridd .g-syn { transition: background .15s, font-size .15s, padding .15s, width .15s, box-shadow .15s, opacity .15s; }
+.g-gridd .g-syn__grids { align-items: start; }
+/* zoom: the table */
+.g-gridd .g-syn:not(:focus-within) { opacity: .55; font-size: .8rem; }
+.g-gridd .g-syn:not(:focus-within) .g-syn__in { width: 8rem; font-size: .85rem; padding: .2rem .4rem; }
+.g-gridd .g-syn:focus-within { font-size: 1.15rem; box-shadow: 0 6px 24px rgb(0 0 0 / .15); }
+.g-gridd .g-syn:focus-within .g-syn__in { width: 15rem; font-size: 1.2rem; }
+/* grow: the row */
+.g-gridd .g-syn tr:focus-within { background: color-mix(in srgb, #f6d365 22%, var(--bg)); }
+.g-gridd .g-syn tr:focus-within th { font-size: 1.3rem; font-weight: 800; font-style: normal; color: var(--ink); }
+.g-gridd .g-syn tr:focus-within .g-syn__in { font-size: 1.7rem; padding: .55rem .75rem; width: 19rem; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #b5302b) 30%, transparent); }
+@media (max-width: 520px) { .g-gridd .g-syn tr:focus-within .g-syn__in { width: 100%; font-size: 1.35rem; } .g-gridd .g-syn:not(:focus-within) .g-syn__in { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .g-gridd .g-syn tr, .g-gridd .g-syn__in, .g-gridd .g-syn { transition: none; } }
+/* ? How it's made, on the row being typed in (2026-12-03). */
+.g-syn__how { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; margin-left: auto; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: 700 .95rem/1 var(--face-ui, system-ui); cursor: pointer; }
+.g-syn__how:hover, .g-syn__how:focus-visible { background: var(--bg-chrome); }
+.g-syn__info { width: 100%; }
+.g-syn__help { margin-top: .4rem; max-width: 26rem; font-size: .9rem; }
+.g-gridd .g-syn tr:not(:focus-within) .g-syn__help { display: none; }

@@ -27,7 +27,7 @@ import { mainAction, acrossLabel } from './actions.js';
 import { resolveView, tabOf, STUDY_TABS } from './routes.js';
 import { practised, notePractised, timesText, setSyncedCounts, bestOf, practisedToday, daysSince, reloadPractised } from '../practised.js';
 import { planToday, DEFAULT_PLAN, isoDay, classWeekOf, learnRounds, studyDays } from './plan.js';
-import { missedForms, missedToReview } from '../misses.js';
+import { missedForms, missedToReview, noteRound } from '../misses.js';
 import { ownSecondsToday, activeSeconds, confetti } from '../activetime.js';
 import { tutorOn, tutorTip, tutorTipNodes, tutorError, tutorMoreButton } from '../tutor.js';
 import { practiceLog, needsPractice } from './practicelog.js';
@@ -2829,9 +2829,16 @@ export function createUI(ctx) {
     const id = Array.isArray(raw) ? (raw.filter(stillDue).length === 1 ? raw.filter(stillDue)[0] : raw.filter(stillDue)) : raw;
     if (Array.isArray(id) ? !id.length : !stillDue(id)) return false;
     if (id === '#forms') { playMisses({ next, round }); return true; }
+    // Fill-in tables: a mixed round is its skills' tables one after the other.
+    if (Array.isArray(id) && gridOn()) {
+      const [a, ...b] = id;
+      const rest = b.length === 1 ? b[0] : b;
+      const on = b.length ? { fn: () => { if (!playReviewItem(rest, { next, round, skip: next?.fn ?? skip })) (next?.fn ?? skip)(); }, label: `Next: ${roundName(rest)} →` } : next;
+      return playReviewItem(a, { next: on, round, skip: on?.fn ?? skip }) || (b.length ? playReviewItem(rest, { next, round, skip }) : false);
+    }
     if (Array.isArray(id)) { playMixedRound(id, { next, round }).then((ok) => { if (!ok) skip(); }).catch(() => skip()); return true; }
     if (skills.get(id)?.paradigms?.length) {
-      playSkillTables(id, { review: true, next, round, cap: ROUND }).then((ok) => { if (!ok) { gameDrillOn(); goView('blocked', { skill: id }); } }).catch(() => skip());
+      playSkillTables(id, { review: true, next, round, cap: ROUND, grid: gridOn() }).then((ok) => { if (!ok) { gameDrillOn(); goView('blocked', { skill: id }); } }).catch(() => skip());
       return true;
     }
     gameDrillOn();
@@ -3011,6 +3018,15 @@ export function createUI(ctx) {
       g = { ...g, items, lean: true };
       setTodayRun(g);
     }
+    // The Replay of today's missed forms, at the end of the new lessons still ahead (or next, when they are done).
+    if (gridMissesRead().length && !g.items.slice((g.at ?? 0) + 1).some((it) => it.key === 'replay') && partKey(g.items[g.at] ?? {}) !== 'replay') {
+      const items = [...g.items];
+      let at = (g.at ?? 0) + 1;
+      items.forEach((it, i) => { if (i > (g.at ?? 0) && /^(learn|play|para):/.test(it.key ?? '')) at = i + 1; });
+      items.splice(at, 0, { t: 's', key: 'replay', label: 'Replay: the forms you missed today' });
+      g = { ...g, items };
+      setTodayRun(g);
+    }
     const r = reviewItems();
     const add = [];
     const ahead = g.items.slice(g.at);
@@ -3135,7 +3151,7 @@ export function createUI(ctx) {
    * new 3. more review/corrections"). A heading where each begins; `withPhases` threads them into a list of rows.
    */
   const PHASES = { 1: '1 · Corrections & review', 2: '2 · New lessons', 3: '3 · More review & corrections', 4: 'Extra · only if you have time' };
-  const phaseOf = (key) => (['forms', 'redo', 'review'].includes(key) ? 1 : /^(learn|play|para):/.test(key) || key === 'class-read' ? 2 : 3);
+  const phaseOf = (key) => (['forms', 'redo', 'review'].includes(key) ? 1 : /^(learn|play|para):/.test(key) || key === 'class-read' || key === 'replay' ? 2 : 3);
   const withPhases = (rows) => { let last = 0; return rows.flatMap(([ph, li]) => { li.dataset.phase = String(ph); const head = ph !== last ? h('li', { class: 'g-phase', 'data-phase': String(ph), 'aria-hidden': 'true', text: PHASES[ph] }) : null; last = ph; return [head, li].filter(Boolean); }); };
   /** A part of the day skipped for now: its rounds still to come go to the end, in the last section. */
   function skipLater(key, inGame = false) {
@@ -3312,7 +3328,7 @@ export function createUI(ctx) {
           h('div', { class: 'g-chips' }, chip('All', ids.length === all.length, () => all.forEach((x) => on.add(x))), chip('None', !ids.length, () => on.clear())),
           h('ol', { class: 'g-rg__list' }, all.map((x) => h('li', {}, h('label', { class: 'g-rg__row' },
             h('input', { type: 'checkbox', checked: on.has(x) ? true : null, onchange: (e) => { if (e.target.checked) on.add(x); else on.delete(x); paint(); } }),
-            h('span', { text: ` ${x === '#forms' ? '' : `${capOf(x)} · `}${roundName(x)}${skills.get(x)?.paradigms?.length || x === '#forms' ? ' · ▶ wheel' : ' · sentences'}` })))))) : null,
+            h('span', { text: ` ${x === '#forms' ? '' : `${capOf(x)} · `}${roundName(x)}${x === '#forms' ? ' · ▶ wheel' : skills.get(x)?.paradigms?.length ? (gridOn() ? ' · ✍ table' : ' · ▶ wheel') : ' · sentences'}` })))))) : null,
         h('div', { class: 'g-setup__sec' }, h('h3', { class: 'g-setup__h', text: 'Rounds' }),
           h('div', { class: 'g-chips' },
             chip(`One skill a round (6–10 cards) · ${reviewRounds(ids, false).length} round${reviewRounds(ids, false).length === 1 ? '' : 's'} to finish`, !reviewMixed(), () => { try { localStorage.setItem(RG_MIX, '0'); } catch { /* not kept */ } }),
@@ -3820,7 +3836,7 @@ export function createUI(ctx) {
       const done = () => { seqMark(rounds.length - 1); notePractised(creditOf(id).map((x) => `skill:${x}`)); after?.fn?.(); };
       const step = { fn: last ? done : () => { seqMark(k); play(k + 1); }, label: last ? (after?.label ?? 'Done ✓') : `Next: ${rounds[k + 1].map(tname).join(' + ')} →` };
       keepGame(true);
-      const ok = await playSkillTables(id, { chapter, pick: rounds[k], cap: 12, next: step, round: `${sk.title} · step ${k + 1} of ${rounds.length}: ${rounds[k].map(tname).join(' + ')}` }).catch(() => false);
+      const ok = await playSkillTables(id, { chapter, pick: rounds[k], cap: 12, next: step, grid: gridOn(), round: `${sk.title} · step ${k + 1} of ${rounds.length}: ${rounds[k].map(tname).join(' + ')}` }).catch(() => false);
       if (!ok) { if (!last) play(k + 1); else done(); }
     };
     const kept = seqRead().steps?.[id];
@@ -3994,7 +4010,191 @@ export function createUI(ctx) {
     const wordOf = (c) => words.get(c.entry ? `${c.entry.h}|${c.entry.pos}` : '');
     return cards.sort((a, b) => cols.get(a.col ?? '') - cols.get(b.col ?? '') || wordOf(a) - wordOf(b) || at.get(a) - at.get(b));
   }
-  async function playSkillTables(id, { chapter = null, only = null, table = null, tables = null, pick = null, review = false, next = null, round = '', cap = 0, collect = false } = {}) {
+  /*
+   * **The plan's fill-in tables** (2026-12-03: "I want our daily study plan to use the new table method to filling in
+   * the tables rather than just the single game wheel … maybe we could switch between the two"): the plan's way, kept
+   * in the plan's settings (so every device follows it): 'grid', the default, or 'wheel'. In grid mode, learning a
+   * skill, its forms, the review rounds, the weakest table and a starred one are tables to fill in, as Build a drill
+   * draws them; each has ▶ Play as game for the wheel instead. The corrections stay on the wheel (single forms).
+   */
+  const planWay = () => (planOf().way === 'wheel' ? 'wheel' : 'grid');
+  const gridOn = () => planWay() === 'grid';
+  const GRID_TENSE = { pres: 'Present', impf: 'Imperfect', fut: 'Future', perf: 'Perfect', plupf: 'Pluperfect', futperf: 'Future perfect' };
+  const GRID_PERSON = { '1sg': 'Ego', '2sg': 'Tū', '3sg': 'Ille', '1pl': 'Nōs', '2pl': 'Vōs', '3pl': 'Illī' };
+  const GRID_CASE = { nom: 'Nom', gen: 'Gen', dat: 'Dat', acc: 'Acc', abl: 'Abl', voc: 'Voc', loc: 'Loc' };
+  const GRID_GENDER = { m: 'masculine', f: 'feminine', n: 'neuter' };
+  const GRID_CASE_FULL = { nom: 'Nominative', gen: 'Genitive', dat: 'Dative', acc: 'Accusative', abl: 'Ablative', voc: 'Vocative', loc: 'Locative' };
+  /** A form's name in full: "Genitive singular masculine", "Ille · imperfect indicative passive". */
+  const gridFormName = (c, title) => {
+    const k = c.form ?? {};
+    if (k.case) return [GRID_CASE_FULL[k.case] ?? k.case, k.number === 'pl' ? 'plural' : 'singular', c.entry?.pos !== 'N' && k.gender ? GRID_GENDER[k.gender] : null].filter(Boolean).join(' ');
+    const who = k.person != null && k.number ? GRID_PERSON[`${k.person}${k.number}`] : null;
+    return [who, String(title ?? '').toLowerCase()].filter(Boolean).join(' · ');
+  };
+  /** Cards as small grids, word by word: a verb's by tense (rows Ego … Illī), a noun's by number (rows Nom … Voc). Pure. */
+  function gridGroups(cards) {
+    const groups = new Map();
+    for (const c of cards) {
+      const k = c.form ?? {};
+      const e = c.entry ?? {};
+      const who = `${e.h}|${e.pos}`;
+      let gid; let title; let row;
+      const person = k.person != null && k.number ? `${k.person}${k.number}` : null;
+      if ((k.kind === 'finite' || k.kind === 'imper') && person) {
+        const tense = k.kind === 'imper' ? (k.tense === 'fut' ? 'Future imperative' : 'Imperative') : `${GRID_TENSE[k.tense] ?? k.tense ?? ''} ${k.mood === 'subj' ? 'subjunctive' : 'indicative'}`;
+        gid = `${who}|${k.kind}|${k.tense}|${k.mood}|${k.voice}`; title = `${tense} ${k.voice === 'pass' ? 'passive' : 'active'}`; row = GRID_PERSON[person] ?? c.row;
+      } else if (k.case) {
+        const g = e.pos === 'N' ? null : k.gender;   // a noun has one gender: no need to say it
+        gid = `${who}|${k.number}|${g ?? ''}|${k.degree ?? ''}`; title = `${k.number === 'pl' ? 'Plural' : 'Singular'}${g ? ` · ${GRID_GENDER[g] ?? g}` : ''}`; row = GRID_CASE[k.case] ?? c.row;
+      } else {
+        gid = `${who}|${c.sect}|${c.head}`; title = [c.sect, c.head].filter(Boolean).join(' ') || 'Forms'; row = c.row ?? '';
+      }
+      if (!groups.has(gid)) groups.set(gid, { who, entry: c.entry, title, rows: [] });
+      groups.get(gid).rows.push({ label: row, item: c });
+    }
+    return [...groups.values()];
+  }
+  /**
+   * A skill's forms as tables to fill in, over the page (a dialog, as the game is): Enter checks a box and goes on; a
+   * wrong one shows the form, to type again. All right: the round counts as a typed game round would (finish), and the
+   * plan's way on (`next`) is offered. ▶ Play as game opens the same skill on the wheel instead.
+   */
+  /*
+   * The forms missed come back, only those (2026-12-03: "the ones that are wrong you must do again … it will
+   * automatically replay only those" … "the replay of misses happens at the end of the day's new lessons"): a table's
+   * first-try misses are kept for the day (GRID_MISS_KEY) and played as one Replay step at the end of the new lessons,
+   * as tables of just them; in the Replay, those still missed come back at once until each is typed right first try
+   * once, and they also go to tomorrow's corrections.
+   */
+  const GRID_MISS_KEY = 'l103.gridMisses';
+  const gridMissesRead = () => { try { const v = JSON.parse(localStorage.getItem(GRID_MISS_KEY) ?? 'null'); return v?.day === isoDay() && Array.isArray(v.items) ? v.items : []; } catch { return []; } };
+  const gridMissesWrite = (items) => { try { localStorage.setItem(GRID_MISS_KEY, JSON.stringify({ day: isoDay(), items })); } catch { /* this visit only */ } };
+  function gridMissesAdd(cards) {
+    const have = gridMissesRead();
+    const keys = new Set(have.map((x) => x.key));
+    const add = cards.filter((c) => !keys.has(c.key)).map((c) => ({ key: c.key, h: c.entry?.h, pos: c.entry?.pos, lemma: c.entry?.lemma ?? null, form: c.form ?? null, answers: c.answers, en: c.en ?? '', cue: c.cue ?? '', row: c.row ?? '', sect: c.sect ?? '', head: c.head ?? '', col: c.col ?? '' }));
+    if (add.length) gridMissesWrite([...have, ...add]);
+  }
+  /** The Replay: today's missed forms as tables, again until each is right first try once. */
+  function playGridReplay(next = null) {
+    const items = gridMissesRead();
+    if (!items.length) { notePractised(['replay:']); next?.fn?.(); return; }
+    const entryOf = (x) => tableEntries(x.h).find((e) => e.h === x.h && e.pos === x.pos) ?? tableEntries(x.h)[0] ?? { h: x.h, pos: x.pos, lemma: x.lemma };
+    const cards = items.map((x) => ({ ...x, entry: entryOf(x) }));
+    const words = [];
+    for (const c of cards) if (!words.some((e) => e.h === c.entry.h && e.pos === c.entry.pos)) words.push(c.entry);
+    playSkillGrid({ sk: { title: 'Replay: the forms you missed today' }, words, cards, round: `Replay · ${cards.length} form${cards.length === 1 ? '' : 's'}`, next, replay: true });
+  }
+  function playSkillGrid({ sk, words, cards, round = '', next = null, finish, countKeys = [], asGame = null, replay = false, pass = 1 }) {
+    // The table being filled in zoomed, the others small; its row grown (2026-12-03: "I like the zoom table with the grow the row").
+    const d = h('dialog', { class: 'g-pmenu g-gridd', 'aria-labelledby': 'g-gridd-h' });
+    const groups = gridGroups(cards);
+    const missed = new Set();
+    const boxes = [];
+    let right = 0;
+    let ended = false;
+    const score = h('p', { class: 'g-quiet g-syn__score', role: 'status', text: `0 of ${cards.length} right` });
+    const onward = h('div', { class: 'g-acts g-gridd__on' });
+    const close = () => { try { d.close(); } catch { /* already closed */ } };
+    const done = () => {
+      if (ended) return;
+      ended = true;
+      const played = new Set(cards.map((c) => c.key));
+      score.textContent = `All ${cards.length} right ✓${missed.size ? ` (${missed.size} after a second try)` : ''}`;
+      gameSound('done');
+      if (!replay) {
+        try { finish?.({ firstMiss: new Set(missed), shown: new Set(), typed: true, played, partial: false }); } catch (err) { console.warn('[grammar] the tables were not counted', err?.message || err); }
+        notePractised(countKeys);
+        notePractised(countKeys.map((k) => `typed:${k}`));
+        // The misses wait for the Replay at the end of today's new lessons.
+        if (missed.size) { gridMissesAdd(cards.filter((c) => missed.has(c.key))); score.textContent += ` · the ${missed.size} missed come back in today's Replay, after the new lessons`; }
+      } else {
+        // In the Replay: right first try leaves the list; the rest come back at once, and join tomorrow's corrections.
+        gridMissesWrite(gridMissesRead().filter((x) => missed.has(x.key) || !cards.some((c) => c.key === x.key)));
+        if (missed.size) {
+          try { noteRound(cards.filter((c) => missed.has(c.key)), missed, { typed: true }); } catch { /* the misses list is a convenience */ }
+          const redo = cards.filter((c) => missed.has(c.key));
+          onward.replaceChildren(h('p', { class: 'g-quiet', role: 'status', text: `Now the ${redo.length} still missed, once more…` }));
+          setTimeout(() => { if (!d.open) return; close(); playSkillGrid({ sk, words, cards: redo, round, next, replay: true, pass: pass + 1 }); }, 1400);
+          return;
+        }
+        notePractised(['replay:']);
+      }
+      onward.replaceChildren(next ? btn(`✓ Done · ${next.label}`, { onclick: () => { close(); next.fn(); } }, 'btn btn--primary g-play')
+        : btn('✓ Done', { onclick: () => { close(); render('today'); } }, 'btn btn--primary g-play'));
+      setTimeout(() => onward.querySelector('.btn')?.focus(), 0);
+      paintSide?.();
+    };
+    const table = (g) => h('table', { class: 'g-syn' }, h('thead', {}, h('tr', {}, h('th', { colspan: '2', text: g.title.toUpperCase() }))),
+      h('tbody', {}, g.rows.map(({ label, item }) => {
+        const en = String(item.en ?? '').split(' / ')[0];
+        const inp = h('input', { type: 'text', class: 'g-input g-syn__in', lang: 'la', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: en, 'aria-label': `${label}, ${g.title}${en ? ` (${en})` : ''}` });
+        const mark = h('span', { class: 'g-syn__mark', 'aria-live': 'polite' });
+        // ? How it's made (2026-12-03), as the wheel has it: the stem and ending of this form, under the box.
+        const helpBox = h('div', { class: 'g-syn__help', hidden: true });
+        const howBtn = btn('?', { 'aria-label': 'How this form is made', title: 'How this form is made', onmousedown: (ev) => ev.preventDefault(), onclick: () => {
+          if (!helpBox.hidden) { helpBox.hidden = true; inp.focus(); return; }
+          let r = null; try { r = howForCard(item); } catch { r = null; }
+          helpBox.replaceChildren(r ? ruleCard(r, { open: true }) : h('p', { class: 'g-quiet', text: 'No help for this form yet.' }));
+          helpBox.hidden = false; inp.focus();
+        } }, 'g-syn__how');
+        let ok = false;
+        const check = () => {
+          if (ok || !inp.value.trim()) return;
+          if (cellRight(inp.value, item.answers)) {
+            helpBox.hidden = true;
+            ok = true; right += 1; inp.readOnly = true; inp.classList.add('is-right'); mark.textContent = '✓';
+            score.textContent = `${right} of ${cards.length} right`;
+            if (right === cards.length) done();
+            else boxes.find((b) => !b.readOnly && b !== inp)?.focus();
+          } else {
+            missed.add(item.key); inp.classList.add('is-wrong'); mark.textContent = `✗ ${item.answers[0]}`;
+            gameSound('wrong'); inp.select();
+            setTimeout(() => inp.classList.remove('is-wrong'), 900);
+          }
+        };
+        inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
+        inp.addEventListener('change', check);
+        boxes.push(inp);
+        // Shown while this box is the one being typed in: the form in full, its English, the word's dictionary line.
+        const info = h('div', { class: 'g-syn__info', 'aria-hidden': 'true' },
+          h('span', { class: 'g-syn__iname', text: gridFormName(item, g.title) }),
+          en ? h('span', { class: 'g-syn__ien', text: `“${en}”` }) : null,
+          h('span', { class: 'g-syn__ipp', lang: 'la', text: String(item.entry?.lemma ?? item.entry?.h ?? '') }),
+          howBtn);
+        return h('tr', {}, h('th', { scope: 'row', class: 'g-syn__lab', text: label }), h('td', { class: 'g-syn__cell' }, info, inp, ' ', mark, helpBox));
+      })));
+    const byWord = words.map((e) => ({ e, gs: groups.filter((g) => g.who === `${e.h}|${e.pos}`) })).filter((x) => x.gs.length);
+    d.append(
+      h('div', { class: 'g-pmenu__top' }, h('p', { class: 'g-kicker', text: replay && pass > 1 ? `Replay · again (${pass}): only the ${cards.length} still missed` : round || 'Fill in the table' }), btn('×', { 'aria-label': 'Close', onclick: close }, 'g-pop__close g-pmenu__close')),
+      h('h2', { id: 'g-gridd-h', class: 'g-pmenu__h', text: sk.title }),
+      h('p', { class: 'g-quiet', text: replay ? 'The forms you missed today. Type each one; those still missed come back at once until each is right first try.' : 'Type each form; Enter checks it and goes on down the table. Above the box you are on: the form in full, its English and the word, and ? for how it is made. A wrong one shows the form: type it in to go on. The ones missed come back in today\'s Replay, after the new lessons.' }),
+      asGame ? h('p', { class: 'g-acts' }, btn(playLabel('Play as game instead'), { onclick: () => { close(); asGame(); } }, 'btn btn--quiet')) : null,
+      ...byWord.map(({ e, gs }) => h('section', { class: 'g-gridd__word' },
+        h('h3', { class: 'g-h3' }, h('span', { lang: 'la', text: String(e.lemma ?? e.h) }), typeOf(e) ? h('span', { class: 'g-para__typename', text: ` · ${typeOf(e).name}` }) : null),
+        h('div', { class: 'g-syn__grids' }, gs.map(table)))),
+      score, onward);
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d);
+    d.showModal();
+    setTimeout(() => boxes[0]?.focus(), 0);
+    return true;
+  }
+  /** A table (the weakest, a starred one) to fill in: its model word, the whole chart (a verb: the indicative). */
+  async function playTableGrid(tid, { key = null } = {}) {
+    let e = null;
+    try {
+      const got = await catalogueItemsOf();
+      const w = got?.catalogue?.stock?.(tid)?.[0];
+      e = w ? got.gen.wordEntry(w, tid)?.entry ?? null : null;
+    } catch { e = null; }
+    if (!e || !tableOf(e)) { render('catalogue', { table: tid, play: true }); return; }
+    const kind = e.pos === 'V' ? 'verb' : 'noun';
+    const ticks = kind === 'verb' ? { types: [], moods: ['ind'], tenses: [], voices: ['act', 'pass'], persons: [] } : { types: [], cases: [], numbers: ['sg', 'pl'], genders: [] };
+    keepGame(true);
+    render('builder', { kind, word: e.h, pos: e.pos, ticks, begin: true, plan: key });
+  }
+  async function playSkillTables(id, { chapter = null, only = null, table = null, tables = null, pick = null, review = false, next = null, round = '', cap = 0, collect = false, grid = false } = {}) {
     const sk = skills.get(id);
     if (!sk?.paradigms?.length || sk.set) return false;
     keepEntry('tablepart');
@@ -4040,13 +4240,52 @@ export function createUI(ctx) {
         if (!playing) { counts.set(`${e.h}|${e.pos}`, (counts.get(`${e.h}|${e.pos}`) ?? 0) + 1); return; }
         let en = '';
         try { en = dict.cellMeaning?.(e, c.key) ?? ''; } catch { en = ''; }
-        cards.push({ key: `${e.h}|${e.pos}|${si}|${r.label}|${ci}`, cue: [words.length > 1 ? wordWithType(e) : null, r.label, [sec.title, sec.headers?.[ci]].filter(Boolean).join(' ')].filter(Boolean).join(' · '), en, answers, stem: c.stem || null, ending: c.ending || null, group: `${e.h}|${e.pos}|${si}|${ci}`, col: [sec.title, sec.headers?.[ci]].filter(Boolean).join(' '), entry: e, form: c.key });
+        cards.push({ key: `${e.h}|${e.pos}|${si}|${r.label}|${ci}`, cue: [words.length > 1 ? wordWithType(e) : null, r.label, [sec.title, sec.headers?.[ci]].filter(Boolean).join(' ')].filter(Boolean).join(' · '), en, answers, stem: c.stem || null, ending: c.ending || null, group: `${e.h}|${e.pos}|${si}|${ci}`, col: [sec.title, sec.headers?.[ci]].filter(Boolean).join(' '), row: r.label, sect: sec.title ?? '', head: sec.headers?.[ci] ?? '', entry: e, form: c.key });
         counts.set(`${e.h}|${e.pos}`, (counts.get(`${e.h}|${e.pos}`) ?? 0) + 1);
       })));
     }
     focusCards(cards);
     if (!cards.length) { ctx.say('No word with a table fits this skill.'); return false; }
     columnsFirst(cards);
+    // What a finished round credits (the wheel's onDone, and the plan's fill-in tables).
+    const finishFor = (ws) => ({ firstMiss = new Set(), shown = new Set(), typed = false, played = null, partial = false } = {}) => {
+      const inRound = (key) => !played || played.has(key);
+      noteReplay({ firstMiss: new Set([...firstMiss].filter(inRound)), typed, partial });
+      if (typed && !partial) coverSkills(credit);
+      // Typed: each form typed right is marked done in its table (credit for anything played, a round left early too).
+      if (typed) {
+        const byTable = new Map();
+        for (const c of cards) {
+          if (!inRound(c.key) || shown.has(c.key) || !c.form || !c.entry) continue;
+          const t = selectRules ? tableIdOf(c.entry, selectRules) : null;
+          const cid = t ? cellId(c.form, tableOf(c.entry)?.kind) : null;
+          if (t && cid) { if (!byTable.has(t)) byTable.set(t, []); byTable.get(t).push(cid); }
+        }
+        for (const [t, ids] of byTable) noteTypedCells(t, ids);
+      }
+      if (partial) return;
+      // A typed round counts once towards the skill's mastery (gameCredit); then each word is not logged again.
+      if (typed && gameCredit(sk, ws, { firstMiss, shown, played })) return;
+      // A word's table game is graded for the words this round played (rounds of at most 16 forms).
+      for (const e of ws) {
+        const k = `${e.h}|${e.pos}|`;
+        if (played && !cards.some((c) => String(c.key).startsWith(k) && played.has(c.key))) continue;
+        const mine = (set) => new Set([...set].filter((x) => String(x).startsWith(k)));
+        tableGameDone(sk, e)({ firstMiss: mine(firstMiss), shown: mine(shown) });
+      }
+    };
+    // The plan's fill-in tables (2026-12-03: "use the new table method to filling in the tables rather than just the
+    // single game wheel"): the skill's forms of each word as plain grids to type in; ▶ Play as game is a button away.
+    if (grid && !collect) {
+      const shownWords = review && words.length > 2 ? spreadPick(words, 2) : words;
+      const gcards = cards.filter((c) => shownWords.includes(c.entry));
+      if (gcards.length) {
+        playSkillGrid({ sk, words: shownWords, cards: gcards, round, next, finish: finishFor(shownWords),
+          countKeys: [...credit.map((x) => `tablepart:${x}`), ...shownWords.map((e) => tableKey(e)).filter(Boolean)],
+          asGame: () => playSkillTables(id, { chapter, only, table, tables, pick, review, next, round, cap, grid: false }) });
+        return true;
+      }
+    }
     // A review round holds a few of the skill's forms, spread over its tables and columns (2026-10-28: "each round will
     // only have 6-10 review cards").
     if (cap && cards.length > cap) cards.splice(0, cards.length, ...spreadPick(cards, cap));
@@ -4076,32 +4315,7 @@ export function createUI(ctx) {
       context: inContext([id]),
       tables: completedTables(cards),
       study: table ? studyLink('catalogue', { table }, `The ${tableName(table)} table, in lesson mode`) : studyLink('lesson', { skill: id }, 'This skill\'s lesson, in lesson mode'),
-      onDone: ({ firstMiss = new Set(), shown = new Set(), typed = false, played = null, partial = false } = {}) => {
-        const inRound = (key) => !played || played.has(key);
-        noteReplay({ firstMiss: new Set([...firstMiss].filter(inRound)), typed, partial });
-        if (typed && !partial) coverSkills(credit);
-        // Typed: each form typed right is marked done in its table (credit for anything played, a round left early too).
-        if (typed) {
-          const byTable = new Map();
-          for (const c of cards) {
-            if (!inRound(c.key) || shown.has(c.key) || !c.form || !c.entry) continue;
-            const t = selectRules ? tableIdOf(c.entry, selectRules) : null;
-            const cid = t ? cellId(c.form, tableOf(c.entry)?.kind) : null;
-            if (t && cid) { if (!byTable.has(t)) byTable.set(t, []); byTable.get(t).push(cid); }
-          }
-          for (const [t, ids] of byTable) noteTypedCells(t, ids);
-        }
-        if (partial) return;
-        // A typed round counts once towards the skill's mastery (gameCredit); then each word is not logged again.
-        if (typed && gameCredit(sk, words, { firstMiss, shown, played })) return;
-        // A word's table game is graded for the words this round played (rounds of at most 16 forms).
-        for (const e of words) {
-          const k = `${e.h}|${e.pos}|`;
-          if (played && !cards.some((c) => String(c.key).startsWith(k) && played.has(c.key))) continue;
-          const mine = (set) => new Set([...set].filter((x) => String(x).startsWith(k)));
-          tableGameDone(sk, e)({ firstMiss: mine(firstMiss), shown: mine(shown) });
-        }
-      } });
+      onDone: finishFor(words) });
     return true;
   }
   /**
@@ -5016,11 +5230,44 @@ export function createUI(ctx) {
     const chapter = ids.map((id) => skills.get(id)?.chapter).find(Boolean) ?? null;
     return { ...c, skills: ids, chapter, reading: w?.reading ?? (chapter ? `cap. ${roman(chapter)}` : `week ${c.n}`), title: w?.title ?? '' };
   };
+  /**
+   * The plan from today (2026-12-03: "update the study plan to today's date and skills needed to master"): once, a plan
+   * begun before PLAN_REBASED starts again from today — what is learnt now is its start, and the skills still to learn
+   * are spread over the days to learnBy (11 December), leaving the last days before the exam for mastering them all.
+   * "Start the plan again from today" in Change the plan does the same at any time.
+   */
+  const PLAN_REBASED = '2026-12-03';
+  function restartPlan(p = ctx.settings?.grammar?.plan) {
+    const today = isoDay();
+    const learnBy = p?.learnBy && p.learnBy >= today ? p.learnBy : DEFAULT_PLAN.learnBy >= today ? DEFAULT_PLAN.learnBy : today;
+    ctx.savePrefs?.({ plan: { ...DEFAULT_PLAN, ...(p ?? {}), learnBy, start: today, startDone: learntSet(planOrder()).size, rebased: today } });
+  }
   function ensurePlan() {
     const p = ctx.settings?.grammar?.plan;
-    if (p?.start) return;
+    if (p?.start && ((p.rebased ?? '') >= PLAN_REBASED || isoDay() < PLAN_REBASED)) return;
+    restartPlan(p);
+  }
+  /**
+   * The skills still to master, as the plan will take them: each not yet learnt with the day the plan gives it (the
+   * plan worked forward day by day, this week's class first), then each learnt one not yet mastered.
+   */
+  function toMaster() {
     const order = planOrder();
-    ctx.savePrefs?.({ plan: { ...DEFAULT_PLAN, ...(p ?? {}), start: isoDay(), startDone: learntSet(order).size } });
+    const p = planOf();
+    const sim = learntSet(order);
+    const learnDay = new Map();
+    for (const d of studyDays(isoDay(), p.goal, p.rest)) {
+      if (sim.size >= order.length) break;
+      const c = classWeekOf(d, p.classWeek1);
+      const cls = weekSkills(index, c.n).filter((id) => skills.has(id) && !sentenceOnly(id));
+      const t = planToday({ order, learned: sim, today: d, plan: p, classSkills: cls });
+      for (const id of t.newToday) { if (!learnDay.has(id)) learnDay.set(id, d); sim.add(id); }
+    }
+    const learnt = learntSet(order);
+    return {
+      toLearn: order.filter((id) => !learnt.has(id)).map((id) => ({ id, day: learnDay.get(id) ?? null })),
+      toMaster: order.filter((id) => learnt.has(id) && stateOf(id).state !== 'mastered').map((id) => ({ id, state: stateOf(id).state ?? '' })),
+    };
   }
   const planDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
   /** The weakest table of what is learnt so far: the least typed, then the least practised. */
@@ -5154,7 +5401,7 @@ export function createUI(ctx) {
       steps.push({ key: `learn:${id}`, label: `${today.classNew.includes(id) ? 'For class · ' : ''}Learn: ${titleOf(id)}${caseSkill(skills.get(id)) ? ' (the whole chart, all its cases)' : ''}`, sub: capOf(id), done: learntOf(id) || practisedToday(`skill:${id}`),
         game: gameMode(() => render('learn', { skill: id })), lesson: lessonMode(() => startSkill(id, 'learn')) });
       const tb = skills.get(id)?.paradigms?.[0];
-      if (tb) steps.push({ key: `play:${id}`, label: `Its forms: ${titleOf(id)}`, sub: 'Type it to count', done: practisedToday(`tablepart:${id}`), game: () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`play:${id}`) }); }, lesson: lessonMode(() => render('catalogue', { table: tb })) });
+      if (tb) steps.push({ key: `play:${id}`, label: `Its forms: ${titleOf(id)}`, sub: 'Type it to count', done: practisedToday(`tablepart:${id}`), game: () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`play:${id}`), grid: gridOn() }); }, lesson: lessonMode(() => render('catalogue', { table: tb })) });
     }
     // The full paradigms (2026-11-26: "make sure I have the full paradigms of all major verb and noun forms … include
     // them in the study plan"): every major chart in short parts, a few a day, the ones done least first, until the exam.
@@ -5163,16 +5410,19 @@ export function createUI(ctx) {
       const go = () => { keepGame(true); render('builder', { kind: u.kind, word: u.word, pos: u.pos ?? null, ticks: u.ticks, begin: true, plan: key }); };
       steps.push({ key, label: `Full paradigm: ${u.label}`, sub: `whole chart · ${paraCount(u.id) ? `done ×${paraCount(u.id)}` : 'not done yet'}`, done: practisedToday(key), game: go, lesson: go });
     }
+    // The day's Replay (2026-12-03): the forms missed in today's tables, at the end of the new lessons.
+    const replayN = gridMissesRead().length;
+    if (replayN || practisedToday('replay:')) steps.push({ key: 'replay', label: replayN ? `Replay: the forms you missed today (${replayN})` : 'Replay: the forms you missed today', sub: 'until each is right first try', done: !replayN, game: () => playGridReplay(planNextOf('replay')), lesson: () => playGridReplay(planNextOf('replay')) });
     // The review the half hour did not reach, after today's learning.
     const restIds = split.rest.flat();
     if (restIds.length) steps.push({ key: 'review2', label: `More review: ${restIds.length} skill${restIds.length === 1 ? '' : 's'} due`, sub: `${split.rest.length} round${split.rest.length === 1 ? '' : 's'}`, done: false,
       game: () => openReviewGame(), lesson: lessonMode(() => goView('session', { due: true })) });
     if (today.kind === 'master') steps.push({ key: 'mixed', label: 'Mixed practice of everything learnt (about 20 min)', done: practisedToday('skill:'), game: gameMode(() => goView('setup', {})), lesson: lessonMode(() => goView('setup', {})) });
     const wt = today.kind === 'rest' ? null : weakestTable(learned);
-    if (wt) steps.push({ key: `table:${wt}`, label: `A round of your weakest table: ${tableName(wt)}`, done: practisedToday(`table:${wt}`), game: gameMode(() => render('catalogue', { table: wt, play: true })), lesson: lessonMode(() => render('catalogue', { table: wt })) });
+    if (wt) steps.push({ key: `table:${wt}`, label: `A round of your weakest table: ${tableName(wt)}`, done: practisedToday(`table:${wt}`), game: gridOn() ? () => playTableGrid(wt, { key: `table:${wt}` }) : gameMode(() => render('catalogue', { table: wt, play: true })), lesson: lessonMode(() => render('catalogue', { table: wt })) });
     const st = starredList().find((k) => !practisedToday(k.startsWith('table:') ? k : `skill:${k.slice(6)}`));
     if (st && today.kind !== 'rest') { const [kind, id] = st.split(/:(.*)/); steps.push({ key: `star:${st}`, label: `★ A starred one: ${starName(st)}`, done: false,
-      game: kind === 'table' ? gameMode(() => render('catalogue', { table: id, play: true })) : skills.get(id)?.paradigms?.length ? () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`star:${st}`) }); } : gameMode(() => goView('blocked', { skill: id })),
+      game: kind === 'table' ? (gridOn() ? () => playTableGrid(id, { key: `star:${st}` }) : gameMode(() => render('catalogue', { table: id, play: true }))) : skills.get(id)?.paradigms?.length ? () => { keepGame(true); playSkillTables(id, { review: true, cap: 12, next: planNextOf(`star:${st}`), grid: gridOn() }); } : gameMode(() => goView('blocked', { skill: id })),
       lesson: lessonMode(() => (kind === 'table' ? render('catalogue', { table: id }) : goSkill(id))) }); }
     for (const x of steps) x.go = (gameKept() ? x.game : x.lesson) ?? x.game ?? x.lesson;
     keepDayLog(steps);
@@ -5206,7 +5456,17 @@ export function createUI(ctx) {
       h('label', {}, 'Master everything by ', h('input', { type: 'date', value: p.goal, onchange: (e) => { ctx.savePrefs?.({ plan: { ...planOf(), goal: e.target.value } }); draw(); } })),
       h('label', {}, ' · learn every skill by ', h('input', { type: 'date', value: p.learnBy, onchange: (e) => { ctx.savePrefs?.({ plan: { ...planOf(), learnBy: e.target.value } }); draw(); } })),
       h('label', {}, ' · first class ', h('input', { type: 'date', value: p.classWeek1, onchange: (e) => { ctx.savePrefs?.({ plan: { ...planOf(), classWeek1: e.target.value } }); draw(); } })),
-      h('label', {}, ' · rest day ', h('select', { onchange: (e) => { ctx.savePrefs?.({ plan: { ...planOf(), rest: Number(e.target.value) } }); draw(); } }, REST_DAYS.map((d, i) => h('option', { value: String(i), selected: i === Number(p.rest) ? true : null, text: d })))));
+      h('label', {}, ' · rest day ', h('select', { onchange: (e) => { ctx.savePrefs?.({ plan: { ...planOf(), rest: Number(e.target.value) } }); draw(); } }, REST_DAYS.map((d, i) => h('option', { value: String(i), selected: i === Number(p.rest) ? true : null, text: d })))),
+      h('p', { class: 'g-acts' }, btn('Start the plan again from today', { onclick: () => { restartPlan(planOf()); draw(); ctx.say?.('The plan starts again from today: what is left is spread over the days to come.'); } }, 'btn btn--quiet')));
+    // The plan's way with tables (2026-12-03): fill them in, or play them on the wheel.
+    const wayChips = h('p', { class: 'g-chips g-plan__way', role: 'group', 'aria-label': 'Play the tables as' },
+      h('span', { class: 'g-quiet', text: 'Tables: ' }),
+      [['grid', '✍ Fill in the tables'], ['wheel', '🎡 Game wheel']].map(([w, l]) => btn(l, { 'aria-pressed': String(planWay() === w), onclick: () => { ctx.savePrefs?.({ plan: { ...planOf(), way: w } }); draw(); ctx.say?.(w === 'grid' ? 'The plan fills in the tables; each has Play as game too.' : 'The plan plays the tables on the game wheel.'); } }, 'g-chip')));
+    const tm = toMaster();
+    const masterList = tm.toLearn.length || tm.toMaster.length ? h('details', { class: 'g-plan__master' },
+      h('summary', { text: `Skills still to master: ${tm.toLearn.length + tm.toMaster.length} (${tm.toLearn.length} to learn, ${tm.toMaster.length} learnt, to master)` }),
+      tm.toLearn.length ? [h('h4', { class: 'g-plan__h4', text: 'To learn' }), h('ol', { class: 'g-plan__mlist' }, tm.toLearn.map((x) => h('li', {}, btn(titleOf(x.id), { onclick: () => goSkill(x.id) }, 'g-linkbtn'), h('span', { class: 'g-quiet', text: ` · ${capOf(x.id)}${x.day ? ` · ${x.day === isoDay() ? 'today' : planDay(x.day)}` : ''}` }))))] : null,
+      tm.toMaster.length ? [h('h4', { class: 'g-plan__h4', text: 'Learnt, still to master (in the review until the exam)' }), h('ul', { class: 'g-plan__mlist' }, tm.toMaster.map((x) => h('li', {}, btn(titleOf(x.id), { onclick: () => goSkill(x.id) }, 'g-linkbtn'), h('span', { class: 'g-quiet', text: ` · ${capOf(x.id)}${x.state ? ` · ${x.state}` : ''}` }))))] : null) : null;
     return h('section', { class: 'g-plan', 'aria-labelledby': 'g-plan-h' },
       h('h2', { id: 'g-plan-h', class: 'g-h2', text: `🎯 Master all ${today.total} skills by ${planDay(p.goal)}` }),
       h('p', { class: 'g-plan__meta' }, `${today.daysLeft} study day${today.daysLeft === 1 ? '' : 's'} left · up to 2 hours a day · rest: ${REST_DAYS[p.rest]} · ${Math.round(spentToday())} min today`),
@@ -5214,13 +5474,14 @@ export function createUI(ctx) {
       h('div', { class: 'g-plan__bar', role: 'img', 'aria-label': `${today.done} of ${today.total} skills learnt` }, h('span', { style: `width:${pct}%` })),
       h('p', { class: `g-plan__status is-${today.status}` }, `${today.done} of ${today.total} learnt · ${planOrder().filter((id) => stateOf(id).state === 'mastered').length} mastered · `, h('b', { text: statusText })),
       h('p', { class: 'g-plan__phase', text: phase }),
+      masterList,
       ((c) => h('p', { class: 'g-plan__class' }, '🏛 Class this week: ', h('b', { text: `week ${c.n} · ${planDay(c.classDay)}` }), ` — ${c.reading}${c.skills.length ? ` · ${today.classLeft ? `${today.classLeft} of ${c.skills.length} skill${c.skills.length === 1 ? '' : 's'} still to learn first` : `its ${c.skills.length} skill${c.skills.length === 1 ? '' : 's'} learnt ✓`}` : ''}`))(classOf()),
       h('h3', { class: 'g-plan__h3' }, `Today's session${steps.length ? ` · ${steps.filter((x) => x.done).length} of ${steps.length} done` : ''}`,
         ((m) => (m > 0 ? [' · ', h('span', todayRun() ? { 'data-plan-min': '', text: `${minsText(m)} left` } : { text: `${minsText(m)} left` })] : null))(planMinutes(steps))),
       next ? ((run) => h('div', { class: 'g-acts g-plan__gos' },
         run ? btn(playLabel(`Carry on today's session: ${run.at + 1} of ${run.items.length}`), { onclick: () => runToday(run.at) }, 'btn btn--primary g-play g-plan__go') : null,
         btn(playLabel("Play all of today's session (game mode)"), { onclick: () => startTodayRun('game') }, `btn ${run ? '' : 'btn--primary '}g-play g-plan__go`),
-        btn("📖 Do all of today's session (lesson mode)", { onclick: () => startTodayRun('lesson') }, 'btn g-plan__go')))(todayRun())
+        btn("📖 Do all of today's session (lesson mode)", { onclick: () => startTodayRun('lesson') }, 'btn g-plan__go'), wayChips))(todayRun())
         : h('p', { class: 'g-plan__done', text: steps.length ? '✓ Done for today. Anything more is extra.' : '' }),
       h('ol', { class: 'g-plan__steps' }, withPhases(steps.map((x) => [phaseOf(x.key), h('li', { class: x.done ? 'is-done' : '', style: `--p:${stepShare(x)}%` },
         h('span', { class: 'g-plan__tick', 'aria-hidden': 'true', text: x.done ? '✓' : '○' }),
@@ -6036,6 +6297,9 @@ export function createUI(ctx) {
     const learnt = [...skills.keys()].filter((x) => !skills.get(x).set && inRotation(stateOf(x)) && !sentenceOnly(x));
     const perDayReview = Math.ceil(learnt.length / Math.max(1, future.length + 1));
     const classOn = (d) => { const c = classWeekOf(d, planOf().classWeek1); return c.classDay === d ? c : null; };
+    // The skills still to learn, on the day the plan gives each (2026-12-03).
+    const learnOn = new Map();
+    for (const x of toMaster().toLearn) if (x.day && x.day > today) learnOn.set(x.day, [...(learnOn.get(x.day) ?? []), x.id]);
     const total = { planned: 0, done: 0 };
     const dayCard = (d) => {
       const isToday = d === today; const past = d < today; const rest = !study.has(d) && !past && !isToday;
@@ -6053,6 +6317,8 @@ export function createUI(ctx) {
           items.push({ label: `For class ${fmt(cls.classDay)}: read ${w?.reading ?? (ch ? `cap. ${roman(ch)}` : `week ${cls.n}`)}`, done: false });
         }
         items.push({ label: `Corrections and review: the skills due, and about ${perDayReview} more for the exam sweep`, done: false });
+        const learn = learnOn.get(d) ?? [];
+        if (learn.length) items.push({ label: `Learn: ${learn.map((id) => titleOf(id)).join(', ')}`, done: false });
         for (const u of paraByDay.get(d) ?? []) items.push({ label: `Full paradigm: ${u.label}`, done: false });
       }
       const done = items.filter((x) => x.done).length;
