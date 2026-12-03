@@ -4177,6 +4177,9 @@ export function createUI(ctx) {
         };
         inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); check(); } });
         inp.addEventListener('change', check);
+        // Right as typed: on to the next box at once, no Enter needed (2026-12-03: "if it's correct automatically go to the
+        // next line in the focus tables"). A wrong one still waits for Enter.
+        inp.addEventListener('input', () => { if (!ok && inp.value.trim() && cellRight(inp.value, item.answers)) check(); });
         boxes.push(inp);
         // Shown while this box is the one being typed in: the form in full, its English, the word's dictionary line.
         const info = h('div', { class: 'g-syn__info', 'aria-hidden': 'true' },

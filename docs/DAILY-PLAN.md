@@ -76,6 +76,7 @@ game" buttons.
   form in full, its English and the word's dictionary line above the box (the learner's choice, 3 December).
 - A **?** on the row being typed in shows how that form is made (stem and ending), as the wheel's help does.
 - Above the box being typed in, the form's conjugation or declension is named too.
+- A form typed right moves on to the next box by itself; Enter checks a wrong one.
 - The wheel game has **✍ Fill in the table**: it goes on with the forms not yet right as the focused table, and turns
   the plan's way to tables. Build a drill and a game card's Tense / All open the same focused table, with ▶ Play as
   game (in order) and back.
