@@ -105,7 +105,8 @@ game" buttons.
 - Skills with a table are asked **their table only**, everywhere: game mode, the plan, lessons and mistakes. There
   are no sentence questions (fill the blank, what-is-it, parse, reorder, transform, translate). The switch is
   `setTablesOnly` (items.js).
-- Only a typed round counts. Before each plan round, ask whether to play Flash first or go straight to Type it.
+- Only a typed round counts. The plan no longer asks Flash or Type before a round (3 December): it plays Type it,
+  unless Flash is chosen in the game or its settings; a Flash round then goes on to the same round typed.
 - Show the word's principal parts in full, never masked.
 
 ## Publishing
